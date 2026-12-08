@@ -9,4 +9,3 @@ data/
 !.env.example
 *.log
 .DS_Store
-/docs
