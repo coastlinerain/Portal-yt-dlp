@@ -67,6 +67,23 @@ export interface Config {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const raw = schema.parse(env);
 
+  if (raw.NODE_ENV === 'production') {
+    const weakSecrets = new Set([
+      'change-me',
+      'change-me-to-a-long-random-string',
+      'dev-session-secret-change-me',
+    ]);
+    if (weakSecrets.has(raw.CRATE_PASSWORD) || raw.CRATE_PASSWORD.length < 12) {
+      throw new Error('Set a real CRATE_PASSWORD (12+ characters) for production.');
+    }
+    if (
+      weakSecrets.has(raw.CRATE_SESSION_SECRET) ||
+      raw.CRATE_SESSION_SECRET.length < 32
+    ) {
+      throw new Error('Set a long CRATE_SESSION_SECRET (32+ characters) for production.');
+    }
+  }
+
   return {
     nodeEnv: raw.NODE_ENV,
     port: raw.PORT,

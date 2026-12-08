@@ -40,6 +40,20 @@ else
 fi
 docker restart caddy >/dev/null
 
+echo "== local dns =="
+DNSMASQ=/DATA/AppData/big-bear-pihole/dnsmasq.d/10-caddy.conf
+if [ -f "$DNSMASQ" ]; then
+  if ! grep -q 'address=/crate.lan/' "$DNSMASQ"; then
+    echo 'address=/crate.lan/192.168.1.67' >> "$DNSMASQ"
+    docker restart pihole >/dev/null
+    echo "Added crate.lan to Pi-hole local DNS"
+  else
+    echo "crate.lan already present in Pi-hole local DNS"
+  fi
+else
+  echo "Pi-hole dnsmasq file not found; add crate.lan to local DNS manually"
+fi
+
 echo "== build and start =="
 docker compose build
 docker compose up -d

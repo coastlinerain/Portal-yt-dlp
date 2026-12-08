@@ -99,8 +99,8 @@ python3 -m pip install --user yt-dlp mutagen
    app data directory, `Music/Uploads` and `.crate-drop` with setgid, adds the
    `crate.lan` Caddy block, builds the image and starts the container.
 
-3. Make `crate.lan` resolve. If Pi-hole does not already have a wildcard for
-   `.lan`, add `crate.lan` to its local DNS pointing at the NAS.
+3. The setup script adds `crate.lan` to the Pi-hole local DNS file. If your
+   Pi-hole path differs, add `crate.lan` to its local DNS pointing at the NAS.
 
 4. Open `https://crate.lan`. The Caddy internal CA already covers the LAN;
    install its root on the client if needed.
