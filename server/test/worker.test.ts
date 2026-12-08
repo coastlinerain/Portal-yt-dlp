@@ -37,7 +37,7 @@ const successfulRunner: Runner = async (job, onProgress) => {
 };
 
 describe('worker', () => {
-  it('moves a successful download into Uploads', async () => {
+  it('moves a successful download into the library', async () => {
     setup(successfulRunner);
     const job = jobs.create({
       url: 'https://www.youtube.com/watch?v=abc123',
@@ -48,7 +48,7 @@ describe('worker', () => {
     const done = getJob(db, job.id);
     expect(done?.status).toBe('done');
     expect(done?.progress).toBe(100);
-    expect(done?.file_path).toBe('Uploads/An Artist - A Song.opus');
+    expect(done?.file_path).toBe('An Artist - A Song.opus');
 
     const file = path.join(env.config.uploadsDir, 'An Artist - A Song.opus');
     expect(fs.existsSync(file)).toBe(true);

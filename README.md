@@ -5,7 +5,7 @@ library that Navidrome indexes and Soulseek shares.
 
 Paste a URL from an allowlisted music site, optionally correct the artist,
 album or title, and the portal queues an audio download with `yt-dlp`. When the
-file is ready it is tagged, moved into `Music/Uploads` with the media group's
+file is ready it is tagged, moved into the music library with the media group's
 permissions, and a Navidrome scan is triggered. There is no importer and no
 manual move.
 
@@ -43,7 +43,7 @@ YTDLP_BIN=./scripts/fake-ytdlp bun run dev
 
 Then open `http://localhost:5173`. Vite proxies `/api` to the server on 8090.
 The fake downloader writes a tiny `.opus` file, emits progress and exercises the
-queue, the move into `Uploads` and the UI.
+queue, the move into the library and the UI.
 
 Checks:
 
@@ -69,7 +69,7 @@ python3 -m pip install --user yt-dlp mutagen
 | `APP_DATA` | SQLite and app state | `./data` |
 | `MEDIA_ROOT` | parent of the music library | `./.dev-media` |
 | `MUSIC_DIR` | Navidrome library root | `./.dev-media/Music` |
-| `UPLOADS_DIR` | drop folder inside the library | `.../Music/Uploads` |
+| `UPLOADS_DIR` | drop folder inside the library | `.../Music` |
 | `TEMP_DIR` | in-progress files on the same filesystem | `.../.crate-drop` |
 | `NAVIDROME_URL` | Subsonic endpoint | `http://127.0.0.1:4533` |
 | `NAVIDROME_USER` / `NAVIDROME_PASSWORD` | admin for `startScan` | empty |
@@ -77,6 +77,15 @@ python3 -m pip install --user yt-dlp mutagen
 | `ALLOWED_HOSTS` | comma-separated allowlist; `*.` allows subdomains | music sites |
 | `YTDLP_BIN` | yt-dlp executable | `yt-dlp` |
 | `MAX_JOB_MINUTES` / `MAX_FILESIZE` | guardrails | 30 / 2G |
+
+## Where files land
+
+- **Final audio:** `/DATA/Media/Music`, the library root that slskd shares and
+  Navidrome scans.
+- **Temporary/incomplete:** `/DATA/Media/.crate-drop`, outside the library and
+  on the same filesystem, so the final move is atomic and neither service sees
+  a partial file.
+- **Queue and state:** `/DATA/AppData/crate-drop`.
 
 ## Deployment on the NAS
 
@@ -96,7 +105,7 @@ python3 -m pip install --user yt-dlp mutagen
    ```
 
    It creates the `svc-uploader` identity (UID 1514, media group GID 1500), the
-   app data directory, `Music/Uploads` and `.crate-drop` with setgid, adds the
+   app data directory, the music library and `.crate-drop` with setgid, adds the
    `crate.lan` Caddy block, builds the image and starts the container.
 
 3. The setup script adds `crate.lan` to the Pi-hole local DNS file. If your
@@ -134,7 +143,7 @@ one track, filed by hand.
 - **The file lands but Navidrome does not see it:** check the admin credentials
   and the `startScan` response in the container logs; the periodic scan still
   catches it.
-- **Permission denied on `Uploads`:** rerun `deploy/setup-nas.sh`; the directory
-  must be `root:media 2770` and the container must run as `1514:1500`.
+- **Permission denied on the library:** rerun `deploy/setup-nas.sh`; the music
+  directory must be `root:media 2770` and the container must run as `1514:1500`.
 - **SoundCloud/Bandcamp quirks:** `yt-dlp` supports them; if a site changes,
   update the binary in the image and rebuild.

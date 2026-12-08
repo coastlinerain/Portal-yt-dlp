@@ -15,7 +15,7 @@ export function makeTestConfig(overrides: Record<string, string> = {}): TestEnv 
     APP_DATA: path.join(root, 'data'),
     MEDIA_ROOT: path.join(root, 'media'),
     MUSIC_DIR: path.join(root, 'media', 'Music'),
-    UPLOADS_DIR: path.join(root, 'media', 'Music', 'Uploads'),
+    UPLOADS_DIR: path.join(root, 'media', 'Music'),
     TEMP_DIR: path.join(root, 'media', '.crate-drop'),
     CRATE_PASSWORD: 'test-password',
     CRATE_SESSION_SECRET: 'test-session-secret-long-enough',

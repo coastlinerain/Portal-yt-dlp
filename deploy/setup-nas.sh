@@ -22,7 +22,7 @@ fi
 
 echo "== directories =="
 install -d -o 1514 -g 1514 -m 700 /DATA/AppData/crate-drop
-install -d -o root -g media -m 2770 /DATA/Media/Music/Uploads
+install -d -o root -g media -m 2770 /DATA/Media/Music
 install -d -o root -g media -m 2770 /DATA/Media/.crate-drop
 
 echo "== caddy =="

@@ -15,7 +15,7 @@ const schema = z.object({
   APP_DATA: z.string().default('./data'),
   MEDIA_ROOT: z.string().default('./.dev-media'),
   MUSIC_DIR: z.string().default('./.dev-media/Music'),
-  UPLOADS_DIR: z.string().default('./.dev-media/Music/Uploads'),
+  UPLOADS_DIR: z.string().default('./.dev-media/Music'),
   TEMP_DIR: z.string().default('./.dev-media/.crate-drop'),
   CRATE_PASSWORD: z.string().min(1).default('change-me'),
   CRATE_SESSION_SECRET: z.string().min(16).default('dev-session-secret-change-me'),

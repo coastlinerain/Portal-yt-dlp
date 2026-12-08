@@ -23,8 +23,9 @@ Navidrome and slskd remain the reading and sharing sides.
 - Download audio only; opus by default, mp3 optional per job.
 - Persistent queue with progress, history, cancel and retry.
 - Optional artist/album/title overrides; good tags and cover art.
-- Write to a dedicated `Uploads` folder inside the music library, owned by the
-  media group, so Navidrome and slskd see it automatically.
+- Write the finished file directly into the music library, owned by the media
+  group, so Navidrome and slskd see it automatically; keep temporary files
+  outside the library on the same filesystem.
 - Trigger a Navidrome scan after a successful drop.
 - Docker Compose deployment on the NAS, non-root, no privileged mode.
 - 1970s record-store interface: warm paper, rust/mustard/avocado, crates and
@@ -57,7 +58,7 @@ Browser (Svelte SPA)
 Fastify API ── SQLite jobs ── Worker ── yt-dlp ── ffmpeg/mutagen
    │                                      │
    │                                      ▼
-   └──────── Caddy / Tailscale      media/Uploads
+   └──────── Caddy / Tailscale      media/music library
                                           │
                               Navidrome scan + slskd share
 ```
@@ -69,7 +70,7 @@ Fastify API ── SQLite jobs ── Worker ── yt-dlp ── ffmpeg/mutagen
   temp folder on the same filesystem as the library.
 - **Tagging:** `yt-dlp` embeds metadata and thumbnail; a small Python/mutagen
   helper applies user overrides and preserves the cover.
-- **Drop:** sanitize names, move atomically into `Music/Uploads`, set group
+- **Drop:** sanitize names, move atomically into the library root, set group
   permissions, then call Navidrome `startScan`.
 - **Auth:** single password from env, signed HttpOnly cookie, login rate limit.
 - **UI:** Svelte SPA served by Fastify in production; Vite proxy in dev.
@@ -99,7 +100,7 @@ Fastify API ── SQLite jobs ── Worker ── yt-dlp ── ffmpeg/mutagen
 2. Server validates scheme/host against the allowlist and inserts a queued job.
 3. Worker marks it running and spawns `yt-dlp` into `/media/.crate-drop/<id>`.
 4. Progress lines update the job and are pushed over SSE.
-5. On success: apply tags, sanitize the name, move to `Music/Uploads`, chmod
+5. On success: apply tags, sanitize the name, move to the library root, chmod
    group-readable, trigger Navidrome scan, mark done.
 6. On failure: keep the error, allow retry; cancel kills the child process.
 
@@ -127,7 +128,8 @@ keyboard accessible, reduced-motion respected.
 - Compose: app on `127.0.0.1:8090`, volumes `/DATA/Media:/media` and
   `/DATA/AppData/crate-drop:/data`, `user: "1514:1500"`.
 - Host setup: create `svc-uploader` (1514) in `media`; create the app data dir
-  owned by 1514:1514; create `Music/Uploads` with setgid; add the Caddy block.
+  owned by 1514:1514; ensure the library is group-writable/setgid; create
+  `.crate-drop`; add the Caddy block.
 - Env: `CRATE_PASSWORD`, `CRATE_SESSION_SECRET`, `NAVIDROME_URL`,
   `NAVIDROME_USER`, `NAVIDROME_PASSWORD`, `PUBLIC_NAVIDROME_URL`.
 
@@ -136,7 +138,7 @@ keyboard accessible, reduced-motion respected.
 - [ ] Login works; unauthenticated API calls are rejected.
 - [ ] Only allowlisted HTTPS hosts are accepted.
 - [ ] A queued job runs one at a time and reports progress.
-- [ ] A finished file lands in `Uploads` with tags, cover and group permissions.
+- [ ] A finished file lands in the music library with tags, cover and group permissions.
 - [ ] Navidrome receives `startScan` after the drop.
 - [ ] Cancel and retry work; history survives a restart.
 - [ ] The UI is usable at 360px and keyboard-only.

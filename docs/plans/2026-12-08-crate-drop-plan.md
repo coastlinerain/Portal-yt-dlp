@@ -83,7 +83,7 @@ Vite, yt-dlp, ffmpeg, mutagen, Docker Compose.
 
 - [ ] Apply optional artist/album/title overrides with mutagen; preserve cover.
 - [ ] Sanitize names; dedupe with ` (2)`; move atomically from temp to
-  `Music/Uploads`; chmod 660 and setgid directory.
+  the library root; chmod 660 and keep the setgid directory.
 - [ ] Call `startScan` with admin credentials; log failures without failing the
   job.
 - [ ] Test: move into a temp library; tags applied; scan URL called (mock).
@@ -112,7 +112,7 @@ Vite, yt-dlp, ffmpeg, mutagen, Docker Compose.
 - [ ] Compose: `127.0.0.1:8090`, `/DATA/Media:/media`,
   `/DATA/AppData/crate-drop:/data`, `user: "1514:1500"`, caps dropped,
   no-new-privileges, read-only root + tmpfs.
-- [ ] Setup script: UID/group, app data, `Uploads` setgid, Caddy block.
+- [ ] Setup script: UID/group, app data, library and temp setgid, Caddy block.
 - [ ] README: env, deploy, backup, troubleshooting.
 - [ ] Check: `docker build` (if Docker available); healthcheck; `bun run test`
   and `bun run build`.

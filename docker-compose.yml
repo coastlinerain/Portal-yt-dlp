@@ -10,7 +10,7 @@ services:
       APP_DATA: /data
       MEDIA_ROOT: /media
       MUSIC_DIR: /media/Music
-      UPLOADS_DIR: /media/Music/Uploads
+      UPLOADS_DIR: /media/Music
       TEMP_DIR: /media/.crate-drop
       NAVIDROME_URL: http://host.docker.internal:4533
       NODE_ENV: production
