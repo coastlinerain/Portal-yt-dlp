@@ -114,6 +114,10 @@ python3 -m pip install --user yt-dlp mutagen
 4. Open `https://crate.lan`. The Caddy internal CA already covers the LAN;
    install its root on the client if needed.
 
+The Compose network is pinned to `10.50.0.0/24` because this NAS has many
+bridge networks and Docker's default `172.x` pools are exhausted. Change the
+subnet if it collides with a VPN route.
+
 The container listens only on `127.0.0.1:8090`; Caddy publishes it. It runs as
 `1514:1500`, with all capabilities dropped, `no-new-privileges`, a read-only
 root and a `/tmp` tmpfs.
