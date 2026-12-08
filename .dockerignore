@@ -1,0 +1,12 @@
+node_modules
+web/dist
+server/dist
+data
+.dev-media
+.env
+.env.*
+!.env.example
+.git
+docs
+deploy
+README.md
