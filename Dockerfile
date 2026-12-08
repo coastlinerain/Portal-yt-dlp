@@ -1,13 +1,15 @@
 # syntax=docker/dockerfile:1
 
-FROM oven/bun:1.4.4 AS build
+FROM oven/bun:1.4.4-debian AS build
+USER root
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 COPY . .
 RUN bun run build:web
 
-FROM oven/bun:1.4.4
+FROM oven/bun:1.4.4-debian
+USER root
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
     ca-certificates \
