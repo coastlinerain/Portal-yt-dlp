@@ -109,6 +109,10 @@ The container listens only on `127.0.0.1:8090`; Caddy publishes it. It runs as
 `1514:1500`, with all capabilities dropped, `no-new-privileges`, a read-only
 root and a `/tmp` tmpfs.
 
+For Tailscale clients, `crate.lan` needs Tailscale split DNS pointing at
+Pi-hole, the same as the other LAN names. The portal is never published on the
+public internet.
+
 ## Security model
 
 - One password, signed HttpOnly cookie, login rate limit, LAN/Tailscale only.
