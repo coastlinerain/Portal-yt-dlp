@@ -1,0 +1,12 @@
+node_modules/
+dist/
+server/dist/
+web/dist/
+data/
+.dev-media/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+/docs

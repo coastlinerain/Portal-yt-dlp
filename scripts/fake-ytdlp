@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# A local stand-in for yt-dlp. It emits progress, writes a tiny audio file,
+# an info JSON, and the after_move result the worker expects.
+set -euo pipefail
+
+temp=""
+result=""
+format="opus"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --paths)
+      temp="$2"
+      shift 2
+      ;;
+    --print-to-file)
+      result="$3"
+      shift 3
+      ;;
+    --audio-format)
+      format="$2"
+      shift 2
+      ;;
+    --output|--progress-template|--audio-quality|--socket-timeout|--max-filesize|--retries|--fragment-retries)
+      shift 2
+      ;;
+    *)
+      shift
+      ;;
+  esac
+done
+
+[ -n "$temp" ] || { echo "fake-ytdlp: no --paths" >&2; exit 1; }
+mkdir -p "$temp"
+
+for percent in 8 27 51 74 96 100; do
+  printf 'download:{"downloaded_bytes":%s,"total_bytes":100,"speed":1048576,"eta":2}\n' "$percent"
+  sleep 0.35
+done
+
+file="$temp/demo.$format"
+printf 'fake audio\n' > "$file"
+printf '{"id":"demo","title":"A Demo Pressing","artist":"The Crate","album":"Test Pressings"}\n' \
+  > "$temp/demo.info.json"
+
+if [ -n "$result" ]; then
+  printf '%s\n' "$file" > "$result"
+fi
+
+printf '%s\n' "$file"

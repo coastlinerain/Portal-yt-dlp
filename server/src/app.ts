@@ -1,0 +1,144 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import Fastify, { type FastifyInstance } from 'fastify';
+import cookie from '@fastify/cookie';
+import fastifyStatic from '@fastify/static';
+import { registerAuth } from './auth';
+import type { Config } from './config';
+import { openDb, type Db, type Job } from './db';
+import { jobEvents } from './events';
+import { HttpError, JobService } from './jobs';
+import { Worker } from './worker';
+
+export interface AppBundle {
+  app: FastifyInstance;
+  db: Db;
+  jobs: JobService;
+  worker: Worker;
+}
+
+export async function buildApp(
+  config: Config,
+  options: { logger?: boolean | object } = {},
+): Promise<AppBundle> {
+  const app = Fastify({
+    logger:
+      options.logger ??
+      { level: config.nodeEnv === 'production' ? 'info' : 'debug' },
+    trustProxy: true,
+    bodyLimit: 64 * 1024,
+  });
+
+  await app.register(cookie);
+
+  const db = openDb(config);
+  const jobs = new JobService(db, config);
+  const worker = new Worker(db, config);
+  const { requireAuth } = registerAuth(app, config);
+
+  app.get('/api/health', async () => ({
+    ok: true,
+    service: 'crate-drop',
+    version: '0.1.0',
+  }));
+
+  app.get('/api/config', { preHandler: requireAuth }, async () => ({
+    allowedHosts: config.allowedHosts,
+    formats: ['opus', 'mp3'] as const,
+    publicNavidromeUrl: config.publicNavidromeUrl,
+  }));
+
+  app.get('/api/jobs', { preHandler: requireAuth }, async () => ({
+    jobs: jobs.list(),
+  }));
+
+  app.post('/api/jobs', { preHandler: requireAuth }, async (request, reply) => {
+    const job = jobs.create(request.body);
+    return reply.code(201).send({ job });
+  });
+
+  app.get('/api/jobs/:id', { preHandler: requireAuth }, async (request) => {
+    const { id } = request.params as { id: string };
+    return { job: jobs.get(id) };
+  });
+
+  app.post(
+    '/api/jobs/:id/cancel',
+    { preHandler: requireAuth },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const job = worker.cancel(id);
+      if (!job) throw new HttpError(404, 'That job does not exist.');
+      return { job };
+    },
+  );
+
+  app.post(
+    '/api/jobs/:id/retry',
+    { preHandler: requireAuth },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      return { job: jobs.retry(id) };
+    },
+  );
+
+  app.get('/api/events', { preHandler: requireAuth }, (request, reply) => {
+    reply.hijack();
+    reply.raw.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    reply.raw.write(': connected\n\n');
+
+    const onJob = (job: Job): void => {
+      reply.raw.write(`data: ${JSON.stringify(job)}\n\n`);
+    };
+    jobEvents.on('job', onJob);
+
+    const heartbeat = setInterval(() => {
+      reply.raw.write(': ping\n\n');
+    }, 15_000);
+
+    const close = (): void => {
+      clearInterval(heartbeat);
+      jobEvents.off('job', onJob);
+    };
+    request.raw.on('close', close);
+    reply.raw.on('close', close);
+  });
+
+  const webDist = path.resolve(process.cwd(), 'web/dist');
+  if (fs.existsSync(webDist)) {
+    await app.register(fastifyStatic, {
+      root: webDist,
+      prefix: '/',
+    });
+  }
+
+  app.setNotFoundHandler((request, reply) => {
+    if (request.url.startsWith('/api/')) {
+      return reply.code(404).send({ error: 'not found' });
+    }
+    if (fs.existsSync(path.join(webDist, 'index.html'))) {
+      return reply.sendFile('index.html');
+    }
+    return reply.code(404).send({ error: 'not found' });
+  });
+
+  app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof HttpError) {
+      return reply.code(error.statusCode).send({ error: error.message });
+    }
+    app.log.error(error);
+    return reply.code(500).send({ error: 'Something went wrong in the crate.' });
+  });
+
+  app.addHook('onClose', async () => {
+    worker.stop();
+    db.close();
+  });
+
+  return { app, db, jobs, worker };
+}

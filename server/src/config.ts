@@ -1,0 +1,96 @@
+import path from 'node:path';
+import { z } from 'zod';
+
+const bool = z.preprocess((value) => {
+  if (typeof value === 'string') {
+    return ['1', 'true', 'yes', 'on'].includes(value.toLowerCase());
+  }
+  return value;
+}, z.boolean());
+
+const schema = z.object({
+  NODE_ENV: z.string().default('development'),
+  PORT: z.coerce.number().int().positive().default(8090),
+  HOST: z.string().default('0.0.0.0'),
+  APP_DATA: z.string().default('./data'),
+  MEDIA_ROOT: z.string().default('./.dev-media'),
+  MUSIC_DIR: z.string().default('./.dev-media/Music'),
+  UPLOADS_DIR: z.string().default('./.dev-media/Music/Uploads'),
+  TEMP_DIR: z.string().default('./.dev-media/.crate-drop'),
+  CRATE_PASSWORD: z.string().min(1).default('change-me'),
+  CRATE_SESSION_SECRET: z.string().min(16).default('dev-session-secret-change-me'),
+  COOKIE_SECURE: bool.default(false),
+  NAVIDROME_URL: z.string().min(1).default('http://127.0.0.1:4533'),
+  NAVIDROME_USER: z.string().default(''),
+  NAVIDROME_PASSWORD: z.string().default(''),
+  PUBLIC_NAVIDROME_URL: z.string().default('https://navidrome.lan'),
+  YTDLP_BIN: z.string().default('yt-dlp'),
+  PYTHON_BIN: z.string().default('python3'),
+  TAGGER_SCRIPT: z.string().default('scripts/tag.py'),
+  MAX_JOB_MINUTES: z.coerce.number().positive().default(30),
+  MAX_FILESIZE: z.string().default('2G'),
+  ALLOWED_HOSTS: z
+    .string()
+    .default(
+      'youtube.com,www.youtube.com,m.youtube.com,music.youtube.com,youtu.be,' +
+        'soundcloud.com,www.soundcloud.com,m.soundcloud.com,on.soundcloud.com,' +
+        'bandcamp.com,*.bandcamp.com,mixcloud.com,www.mixcloud.com',
+    ),
+  WORKER_TICK_MS: z.coerce.number().int().positive().default(1000),
+});
+
+export interface Config {
+  nodeEnv: string;
+  port: number;
+  host: string;
+  appData: string;
+  mediaRoot: string;
+  musicDir: string;
+  uploadsDir: string;
+  tempDir: string;
+  password: string;
+  sessionSecret: string;
+  cookieSecure: boolean;
+  navidromeUrl: string;
+  navidromeUser: string;
+  navidromePassword: string;
+  publicNavidromeUrl: string;
+  ytdlpBin: string;
+  pythonBin: string;
+  taggerScript: string;
+  maxJobMinutes: number;
+  maxFilesize: string;
+  allowedHosts: string[];
+  workerTickMs: number;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const raw = schema.parse(env);
+
+  return {
+    nodeEnv: raw.NODE_ENV,
+    port: raw.PORT,
+    host: raw.HOST,
+    appData: path.resolve(raw.APP_DATA),
+    mediaRoot: path.resolve(raw.MEDIA_ROOT),
+    musicDir: path.resolve(raw.MUSIC_DIR),
+    uploadsDir: path.resolve(raw.UPLOADS_DIR),
+    tempDir: path.resolve(raw.TEMP_DIR),
+    password: raw.CRATE_PASSWORD,
+    sessionSecret: raw.CRATE_SESSION_SECRET,
+    cookieSecure: raw.COOKIE_SECURE,
+    navidromeUrl: raw.NAVIDROME_URL,
+    navidromeUser: raw.NAVIDROME_USER,
+    navidromePassword: raw.NAVIDROME_PASSWORD,
+    publicNavidromeUrl: raw.PUBLIC_NAVIDROME_URL,
+    ytdlpBin: raw.YTDLP_BIN.includes('/') ? path.resolve(raw.YTDLP_BIN) : raw.YTDLP_BIN,
+    pythonBin: raw.PYTHON_BIN,
+    taggerScript: path.resolve(raw.TAGGER_SCRIPT),
+    maxJobMinutes: raw.MAX_JOB_MINUTES,
+    maxFilesize: raw.MAX_FILESIZE,
+    allowedHosts: raw.ALLOWED_HOSTS.split(',')
+      .map((host) => host.trim().toLowerCase())
+      .filter(Boolean),
+    workerTickMs: raw.WORKER_TICK_MS,
+  };
+}

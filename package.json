@@ -1,0 +1,37 @@
+{
+  "name": "crate-drop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A private record-store portal for dropping music links into a shared library.",
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c yellow,cyan \"bun run dev:server\" \"bun run dev:web\"",
+    "dev:server": "bun --watch server/src/index.ts",
+    "dev:web": "vite",
+    "build": "bun run typecheck && bun run build:web",
+    "build:web": "vite build",
+    "start": "bun server/src/index.ts",
+    "test": "bun test",
+    "typecheck": "tsc -p tsconfig.server.json --noEmit && svelte-check --workspace web --tsconfig tsconfig.json --config ../vite.config.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.0.2",
+    "@fastify/rate-limit": "^10.2.2",
+    "@fastify/static": "^8.1.1",
+    "fastify": "^5.2.1",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@fontsource/courier-prime": "^5.1.1",
+    "@fontsource/righteous": "^5.1.1",
+    "@sveltejs/vite-plugin-svelte": "^5.0.3",
+    "@types/node": "^22.10.5",
+    "concurrently": "^9.1.2",
+    "svelte": "^5.19.0",
+    "svelte-check": "^4.1.4",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.7",
+    "@types/bun": "^1.2.0"
+  },
+  "packageManager": "bun@1.4.4"
+}

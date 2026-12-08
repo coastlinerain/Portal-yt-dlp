@@ -1,0 +1,43 @@
+services:
+  crate-drop:
+    build: .
+    container_name: crate-drop
+    restart: unless-stopped
+    user: "1514:1500"
+    env_file:
+      - .env
+    environment:
+      APP_DATA: /data
+      MEDIA_ROOT: /media
+      MUSIC_DIR: /media/Music
+      UPLOADS_DIR: /media/Music/Uploads
+      TEMP_DIR: /media/.crate-drop
+      NAVIDROME_URL: http://host.docker.internal:4533
+      NODE_ENV: production
+      COOKIE_SECURE: "true"
+    volumes:
+      - /DATA/Media:/media
+      - /DATA/AppData/crate-drop:/data
+    ports:
+      - "127.0.0.1:8090:8090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://127.0.0.1:8090/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
