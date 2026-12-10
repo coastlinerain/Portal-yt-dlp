@@ -1,8 +1,12 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, it } from 'bun:test';
 import {
   createJobRecord,
   getJob,
   listJobs,
+  listJobsByCollection,
   markInterrupted,
   nextQueued,
   openDb,
@@ -36,6 +40,11 @@ function sample(overrides: Partial<Job> = {}): Job {
     created_at: Date.now(),
     started_at: null,
     finished_at: null,
+    collection_id: null,
+    collection_title: null,
+    collection_index: null,
+    collection_size: null,
+    track_no: null,
     ...overrides,
   };
 }
@@ -67,6 +76,60 @@ describe('database', () => {
     expect(getJob(db, 'job-1')?.error).toBe('Interrupted by restart');
     expect(getJob(db, 'job-2')?.status).toBe('queued');
 
+    db.close();
+  });
+});
+
+describe('batch columns', () => {
+  it('adds batch columns to an existing database without losing rows', () => {
+    env = makeTestConfig();
+    fs.mkdirSync(env.config.appData, { recursive: true });
+    const file = path.join(env.config.appData, 'crate.db');
+    const legacy = new Database(file);
+    legacy.exec(`
+      CREATE TABLE jobs (
+        id TEXT PRIMARY KEY, url TEXT NOT NULL, host TEXT NOT NULL,
+        artist TEXT, album TEXT, title TEXT,
+        format TEXT NOT NULL DEFAULT 'opus', status TEXT NOT NULL DEFAULT 'queued',
+        progress REAL NOT NULL DEFAULT 0, speed TEXT, eta TEXT, file_path TEXT,
+        error TEXT, attempts INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER
+      );
+    `);
+    legacy
+      .query(
+        `INSERT INTO jobs (id, url, host, status, created_at) VALUES (?, ?, ?, 'done', ?)`,
+      )
+      .run('legacy-1', 'https://youtu.be/abc', 'youtu.be', 1);
+    legacy.close();
+
+    const db = openDb(env.config);
+    expect(getJob(db, 'legacy-1')?.status).toBe('done');
+    expect(getJob(db, 'legacy-1')?.collection_id).toBeNull();
+    const columns = (
+      db.query("PRAGMA table_info('jobs')").all() as { name: string }[]
+    ).map((row) => row.name);
+    for (const column of [
+      'collection_id',
+      'collection_title',
+      'collection_index',
+      'collection_size',
+      'track_no',
+    ]) {
+      expect(columns).toContain(column);
+    }
+    db.close();
+
+    openDb(env.config).close();
+  });
+
+  it('lists a collection by index', () => {
+    env = makeTestConfig();
+    const db = openDb(env.config);
+    createJobRecord(db, sample({ id: 'b', collection_id: 'c1', collection_index: 2 }));
+    createJobRecord(db, sample({ id: 'a', collection_id: 'c1', collection_index: 1 }));
+    createJobRecord(db, sample({ id: 'z', collection_id: null }));
+    expect(listJobsByCollection(db, 'c1').map((job) => job.id)).toEqual(['a', 'b']);
     db.close();
   });
 });

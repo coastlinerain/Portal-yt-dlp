@@ -70,6 +70,11 @@ export class JobService {
       created_at: Date.now(),
       started_at: null,
       finished_at: null,
+      collection_id: null,
+      collection_title: null,
+      collection_index: null,
+      collection_size: null,
+      track_no: null,
     };
 
     createJobRecord(this.db, job);

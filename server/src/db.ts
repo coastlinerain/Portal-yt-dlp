@@ -31,6 +31,11 @@ export interface Job {
   created_at: number;
   started_at: number | null;
   finished_at: number | null;
+  collection_id: string | null;
+  collection_title: string | null;
+  collection_index: number | null;
+  collection_size: number | null;
+  track_no: number | null;
 }
 
 export type Db = Database;
@@ -53,10 +58,37 @@ CREATE TABLE IF NOT EXISTS jobs (
   attempts INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   started_at INTEGER,
-  finished_at INTEGER
+  finished_at INTEGER,
+  collection_id TEXT,
+  collection_title TEXT,
+  collection_index INTEGER,
+  collection_size INTEGER,
+  track_no INTEGER
 );
 CREATE INDEX IF NOT EXISTS jobs_status_created ON jobs(status, created_at);
 `;
+
+const BATCH_COLUMNS: [string, string][] = [
+  ['collection_id', 'TEXT'],
+  ['collection_title', 'TEXT'],
+  ['collection_index', 'INTEGER'],
+  ['collection_size', 'INTEGER'],
+  ['track_no', 'INTEGER'],
+];
+
+function migrate(db: Db): void {
+  const existing = new Set(
+    (db.query("PRAGMA table_info('jobs')").all() as { name: string }[]).map(
+      (row) => row.name,
+    ),
+  );
+  for (const [name, type] of BATCH_COLUMNS) {
+    if (!existing.has(name)) {
+      db.exec(`ALTER TABLE jobs ADD COLUMN ${name} ${type}`);
+    }
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS jobs_collection ON jobs(collection_id)');
+}
 
 function rowToJob(row: Record<string, unknown>): Job {
   return {
@@ -77,6 +109,14 @@ function rowToJob(row: Record<string, unknown>): Job {
     created_at: Number(row.created_at),
     started_at: row.started_at === null ? null : Number(row.started_at),
     finished_at: row.finished_at === null ? null : Number(row.finished_at),
+    collection_id: row.collection_id === null ? null : String(row.collection_id),
+    collection_title:
+      row.collection_title === null ? null : String(row.collection_title),
+    collection_index:
+      row.collection_index === null ? null : Number(row.collection_index),
+    collection_size:
+      row.collection_size === null ? null : Number(row.collection_size),
+    track_no: row.track_no === null ? null : Number(row.track_no),
   };
 }
 
@@ -86,6 +126,7 @@ export function openDb(config: Config): Db {
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA busy_timeout = 5000');
   db.exec(SCHEMA);
+  migrate(db);
   return db;
 }
 
@@ -99,8 +140,9 @@ export function createJobRecord(db: Db, job: Job): Job {
   db.query(
     `INSERT INTO jobs (
       id, url, host, artist, album, title, format, status, progress, speed, eta,
-      file_path, error, attempts, created_at, started_at, finished_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      file_path, error, attempts, created_at, started_at, finished_at,
+      collection_id, collection_title, collection_index, collection_size, track_no
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     job.id,
     job.url,
@@ -119,6 +161,11 @@ export function createJobRecord(db: Db, job: Job): Job {
     job.created_at,
     job.started_at,
     job.finished_at,
+    job.collection_id,
+    job.collection_title,
+    job.collection_index,
+    job.collection_size,
+    job.track_no,
   );
   return job;
 }
@@ -130,10 +177,19 @@ export function getJob(db: Db, id: string): Job | undefined {
   return row ? rowToJob(row) : undefined;
 }
 
-export function listJobs(db: Db, limit = 100): Job[] {
+export function listJobs(db: Db, limit = 500): Job[] {
   const rows = db
     .query('SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?')
     .all(limit) as Record<string, unknown>[];
+  return rows.map(rowToJob);
+}
+
+export function listJobsByCollection(db: Db, collectionId: string): Job[] {
+  const rows = db
+    .query(
+      'SELECT * FROM jobs WHERE collection_id = ? ORDER BY collection_index ASC',
+    )
+    .all(collectionId) as Record<string, unknown>[];
   return rows.map(rowToJob);
 }
 
