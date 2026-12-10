@@ -5,9 +5,12 @@ import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import { registerAuth } from './auth';
 import type { Config } from './config';
+import { CoverError, fetchCover } from './cover';
 import { openDb, type Db, type Job } from './db';
 import { jobEvents } from './events';
+import { InspectError, inspectLink } from './inspect';
 import { HttpError, JobService } from './jobs';
+import { resolveInspectUrl } from './urls';
 import { Worker } from './worker';
 
 export interface AppBundle {
@@ -30,6 +33,14 @@ export async function buildApp(
   });
 
   await app.register(cookie);
+
+  app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof HttpError) {
+      return reply.code(error.statusCode).send({ error: error.message });
+    }
+    app.log.error(error);
+    return reply.code(500).send({ error: 'Something went wrong in the crate.' });
+  });
 
   const db = openDb(config);
   const jobs = new JobService(db, config);
@@ -82,6 +93,41 @@ export async function buildApp(
     },
   );
 
+  app.post('/api/inspect', { preHandler: requireAuth }, async (request) => {
+    const body = (request.body ?? {}) as { url?: unknown };
+    const target = resolveInspectUrl(body.url, config.allowedHosts);
+    if (!target.ok) throw new HttpError(400, target.error);
+
+    try {
+      return await inspectLink(target.value, config);
+    } catch (error) {
+      if (error instanceof InspectError) throw new HttpError(422, error.message);
+      throw error;
+    }
+  });
+
+  app.get(
+    '/api/preview/cover',
+    { preHandler: requireAuth },
+    async (request, reply) => {
+      const { u } = request.query as { u?: string };
+      if (!u) return reply.code(404).send({ error: 'not found' });
+
+      try {
+        const cover = await fetchCover(u, config);
+        return reply
+          .header('content-type', cover.contentType)
+          .header('cache-control', 'private, max-age=86400')
+          .send(Buffer.from(cover.body));
+      } catch (error) {
+        if (error instanceof CoverError) {
+          return reply.code(404).send({ error: 'not found' });
+        }
+        throw error;
+      }
+    },
+  );
+
   app.get('/api/events', { preHandler: requireAuth }, (request, reply) => {
     reply.hijack();
     reply.raw.writeHead(200, {
@@ -125,14 +171,6 @@ export async function buildApp(
       return reply.sendFile('index.html');
     }
     return reply.code(404).send({ error: 'not found' });
-  });
-
-  app.setErrorHandler((error, _request, reply) => {
-    if (error instanceof HttpError) {
-      return reply.code(error.statusCode).send({ error: error.message });
-    }
-    app.log.error(error);
-    return reply.code(500).send({ error: 'Something went wrong in the crate.' });
   });
 
   app.addHook('onClose', async () => {
