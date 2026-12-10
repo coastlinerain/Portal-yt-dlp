@@ -29,6 +29,15 @@ const schema = z.object({
   TAGGER_SCRIPT: z.string().default('scripts/tag.py'),
   MAX_JOB_MINUTES: z.coerce.number().positive().default(30),
   MAX_FILESIZE: z.string().default('2G'),
+  INSPECT_TIMEOUT_SECONDS: z.coerce.number().positive().default(20),
+  MAX_PLAYLIST_ITEMS: z.coerce.number().int().positive().default(50),
+  COVER_MAX_BYTES: z.coerce.number().int().positive().default(4194304),
+  COVER_HOSTS: z
+    .string()
+    .default(
+      'i.ytimg.com,*.ytimg.com,*.ggpht.com,*.googleusercontent.com,' +
+        'i1.sndcdn.com,*.sndcdn.com,*.bcbits.com',
+    ),
   ALLOWED_HOSTS: z
     .string()
     .default(
@@ -60,6 +69,10 @@ export interface Config {
   taggerScript: string;
   maxJobMinutes: number;
   maxFilesize: string;
+  inspectTimeoutSeconds: number;
+  maxPlaylistItems: number;
+  coverMaxBytes: number;
+  coverHosts: string[];
   allowedHosts: string[];
   workerTickMs: number;
 }
@@ -105,6 +118,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     taggerScript: path.resolve(raw.TAGGER_SCRIPT),
     maxJobMinutes: raw.MAX_JOB_MINUTES,
     maxFilesize: raw.MAX_FILESIZE,
+    inspectTimeoutSeconds: raw.INSPECT_TIMEOUT_SECONDS,
+    maxPlaylistItems: raw.MAX_PLAYLIST_ITEMS,
+    coverMaxBytes: raw.COVER_MAX_BYTES,
+    coverHosts: raw.COVER_HOSTS.split(',')
+      .map((host) => host.trim().toLowerCase())
+      .filter(Boolean),
     allowedHosts: raw.ALLOWED_HOSTS.split(',')
       .map((host) => host.trim().toLowerCase())
       .filter(Boolean),

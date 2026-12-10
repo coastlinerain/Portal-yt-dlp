@@ -77,6 +77,10 @@ python3 -m pip install --user yt-dlp mutagen
 | `ALLOWED_HOSTS` | comma-separated allowlist; `*.` allows subdomains | music sites |
 | `YTDLP_BIN` | yt-dlp executable | `yt-dlp` |
 | `MAX_JOB_MINUTES` / `MAX_FILESIZE` | guardrails | 30 / 2G |
+| `INSPECT_TIMEOUT_SECONDS` | limit for reading a link before a drop | `20` |
+| `MAX_PLAYLIST_ITEMS` | entries fetched and listed per playlist | `50` |
+| `COVER_HOSTS` | image hosts the preview proxy may fetch (`*.` allowed) | ytimg, ggpht, sndcdn, bcbits |
+| `COVER_MAX_BYTES` | cover proxy body cap | `4194304` |
 
 ## Where files land
 

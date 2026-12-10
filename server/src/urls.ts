@@ -19,6 +19,70 @@ function hostAllowed(host: string, allowedHosts: string[]): boolean {
   });
 }
 
+export { hostAllowed };
+
+export interface InspectTarget {
+  url: URL;
+  focusId: string | null;
+}
+
+export type InspectTargetResult =
+  | { ok: true; value: InspectTarget }
+  | { ok: false; error: string };
+
+const CHANNEL_PATHS = [
+  /^\/@/,
+  /^\/channel\//,
+  /^\/c\//,
+  /^\/user\//,
+  /^\/results/,
+  /^\/hashtag\//,
+];
+
+const AUTO_LIST_PREFIXES = ['RD', 'UL', 'LL', 'WL'];
+
+function isYouTubeHost(host: string): boolean {
+  return host === 'youtube.com' || host.endsWith('.youtube.com') || host === 'youtu.be';
+}
+
+export function resolveInspectUrl(
+  input: unknown,
+  allowedHosts: string[],
+): InspectTargetResult {
+  const validated = validateUrl(input, allowedHosts);
+  if (!validated.ok) return validated;
+
+  const url = new URL(validated.value.url.toString());
+  const host = validated.value.host;
+
+  if (!isYouTubeHost(host)) {
+    return { ok: true, value: { url, focusId: null } };
+  }
+
+  if (CHANNEL_PATHS.some((pattern) => pattern.test(url.pathname))) {
+    return { ok: false, error: 'Paste a track or playlist link.' };
+  }
+
+  let focusId = url.searchParams.get('v');
+  if (!focusId && host === 'youtu.be') {
+    const id = url.pathname.replace(/^\/+/, '').split('/')[0];
+    focusId = id || null;
+  }
+
+  const list = url.searchParams.get('list');
+  const autoList =
+    (list !== null && AUTO_LIST_PREFIXES.some((prefix) => list.startsWith(prefix))) ||
+    url.searchParams.get('start_radio') === '1';
+
+  if (autoList) {
+    url.searchParams.delete('list');
+    url.searchParams.delete('start_radio');
+    url.searchParams.delete('index');
+  }
+
+  return { ok: true, value: { url, focusId } };
+}
+
 export function validateUrl(input: unknown, allowedHosts: string[]): UrlResult {
   if (typeof input !== 'string') {
     return { ok: false, error: 'Paste a link first.' };
