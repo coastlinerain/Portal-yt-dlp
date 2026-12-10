@@ -75,3 +75,13 @@ export function groupQueue(jobs: Job[]): QueueBlock[] {
   blocks.sort((a, b) => b.sortKey - a.sortKey);
   return blocks.map(({ sortKey: _sortKey, ...block }) => block);
 }
+
+const WAITING = new Set(['queued', 'failed', 'cancelled']);
+
+export function crateBlocks(jobs: Job[]): QueueBlock[] {
+  return groupQueue(jobs).filter((block) =>
+    block.kind === 'collection'
+      ? block.jobs.some((job) => job.status !== 'done')
+      : WAITING.has(block.job.status),
+  );
+}

@@ -9,7 +9,7 @@
   } from './api';
   import CollectionSleeve from './CollectionSleeve.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
-  import { groupQueue } from './group';
+  import { crateBlocks } from './group';
   import CrateMark from './CrateMark.svelte';
   import JobCard from './JobCard.svelte';
   import Record from './Record.svelte';
@@ -46,6 +46,7 @@
     ),
   );
   const filed = $derived(jobs.filter((job) => job.status === 'done'));
+  const blocks = $derived(crateBlocks(jobs));
   const requestNo = $derived(String(jobs.length + 1).padStart(4, '0'));
 
   const siteLabels = $derived.by(() => {
@@ -264,11 +265,11 @@
         <h2 id="crate-title">The crate</h2>
         <span>{queue.length} waiting</span>
       </div>
-      {#if queue.length === 0}
+      {#if blocks.length === 0}
         <p class="empty">The crate is empty. Drop the first record.</p>
       {:else}
         <div class="queue">
-          {#each groupQueue(queue) as block (block.kind === 'collection' ? block.id : block.job.id)}
+          {#each blocks as block (block.kind === 'collection' ? block.id : block.job.id)}
             {#if block.kind === 'collection'}
               <CollectionSleeve
                 {block}

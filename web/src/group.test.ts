@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { Job } from './api';
-import { groupQueue, type CollectionBlock } from './group';
+import { crateBlocks, groupQueue, type CollectionBlock } from './group';
 
 function job(overrides: Partial<Job> = {}): Job {
   return {
@@ -99,5 +99,40 @@ describe('groupQueue', () => {
         block.kind === 'single' ? block.job.id : `collection:${block.id}`,
       ),
     ).toEqual(['s-new', 'tie-a', 'tie-b', 'collection:c1', 's-old']);
+  });
+});
+
+describe('crateBlocks', () => {
+  it('keeps a sleeve while it still has unfiled tracks, with its done members', () => {
+    const blocks = crateBlocks([
+      job({ id: 'done-1', collection_id: 'c1', collection_index: 1, status: 'done', created_at: 1 }),
+      job({ id: 'queued-2', collection_id: 'c1', collection_index: 2, created_at: 2 }),
+      job({ id: 'filed-single', status: 'done', created_at: 3 }),
+    ]);
+
+    expect(blocks).toHaveLength(1);
+    const block = blocks[0] as CollectionBlock;
+    expect(block.kind).toBe('collection');
+    expect(block.total).toBe(2);
+    expect(block.filed).toBe(1);
+    expect(block.percent).toBe(50);
+    expect(block.jobs.map((entry) => entry.id)).toEqual(['done-1', 'queued-2']);
+  });
+
+  it('drops a fully filed sleeve and filed singles', () => {
+    const blocks = crateBlocks([
+      job({ id: 'a', collection_id: 'c1', collection_index: 1, status: 'done', created_at: 1 }),
+      job({ id: 'b', collection_id: 'c1', collection_index: 2, status: 'done', created_at: 2 }),
+      job({ id: 's', status: 'done', created_at: 3 }),
+    ]);
+    expect(blocks).toHaveLength(0);
+  });
+
+  it('keeps a sleeve whose only member is running', () => {
+    const blocks = crateBlocks([
+      job({ id: 'r', collection_id: 'c1', collection_index: 1, status: 'running', progress: 40, created_at: 1 }),
+    ]);
+    expect(blocks).toHaveLength(1);
+    expect((blocks[0] as CollectionBlock).percent).toBe(40);
   });
 });
