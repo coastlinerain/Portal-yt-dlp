@@ -100,6 +100,18 @@ export interface CreateJob {
   format: 'opus' | 'mp3';
 }
 
+export interface CreateBatch {
+  format: 'opus' | 'mp3';
+  artist?: string;
+  album?: string;
+  collection: { title: string };
+  entries: { url: string; title?: string }[];
+}
+
+export type ConfirmPayload =
+  | { kind: 'track'; job: CreateJob }
+  | { kind: 'collection'; batch: CreateBatch };
+
 export const api = {
   me: () => request<{ authenticated: boolean }>('/api/me'),
   login: (password: string) =>
@@ -120,6 +132,13 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(input),
     }),
+  createBatch: (input: CreateBatch) =>
+    request<{ jobs: Job[]; collectionId: string }>('/api/jobs', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  cancelCollection: (id: string) =>
+    request<{ jobs: Job[] }>(`/api/collections/${id}/cancel`, { method: 'POST' }),
   cancel: (id: string) =>
     request<{ job: Job }>(`/api/jobs/${id}/cancel`, { method: 'POST' }),
   retry: (id: string) =>

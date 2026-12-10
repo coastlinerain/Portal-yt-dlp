@@ -3,11 +3,13 @@
     api,
     ApiError,
     type Config,
-    type CreateJob,
+    type ConfirmPayload,
     type Inspection,
     type Job,
   } from './api';
+  import CollectionSleeve from './CollectionSleeve.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
+  import { groupQueue } from './group';
   import CrateMark from './CrateMark.svelte';
   import JobCard from './JobCard.svelte';
   import Record from './Record.svelte';
@@ -81,20 +83,36 @@
     confirmError = '';
   }
 
-  async function confirm(values: CreateJob): Promise<void> {
+  async function confirm(payload: ConfirmPayload): Promise<void> {
     confirming = true;
     confirmError = '';
     try {
-      await api.create(values);
+      if (payload.kind === 'collection') {
+        const { jobs: created } = await api.createBatch(payload.batch);
+        message = `${created.length} records in the crate. Keep an eye on the spindle.`;
+      } else {
+        await api.create(payload.job);
+        message = 'In the crate. Keep an eye on the spindle.';
+      }
       inspection = null;
       url = '';
-      message = 'In the crate. Keep an eye on the spindle.';
       onchanged();
     } catch (cause) {
       confirmError =
         cause instanceof ApiError ? cause.message : 'The crate did not answer.';
     } finally {
       confirming = false;
+    }
+  }
+
+  async function cancelAll(id: string): Promise<void> {
+    error = '';
+    try {
+      await api.cancelCollection(id);
+      onchanged();
+    } catch (cause) {
+      error =
+        cause instanceof ApiError ? cause.message : 'Could not lift the sleeve.';
     }
   }
 
@@ -250,8 +268,17 @@
         <p class="empty">The crate is empty. Drop the first record.</p>
       {:else}
         <div class="queue">
-          {#each queue as job (job.id)}
-            <JobCard {job} oncancel={cancel} onretry={retry} />
+          {#each groupQueue(queue) as block (block.kind === 'collection' ? block.id : block.job.id)}
+            {#if block.kind === 'collection'}
+              <CollectionSleeve
+                {block}
+                oncancel={cancel}
+                onretry={retry}
+                oncancelAll={cancelAll}
+              />
+            {:else}
+              <JobCard job={block.job} oncancel={cancel} onretry={retry} />
+            {/if}
           {/each}
         </div>
       {/if}
@@ -273,7 +300,10 @@
               <span class="dot" aria-hidden="true"></span>
               <div>
                 <strong>{job.title || 'Untitled pressing'}</strong>
-                <small>{job.artist || job.host} · {job.file_path}</small>
+                <small>
+                  {job.artist || job.host}{#if job.album} · {job.album}{/if} ·
+                  {job.file_path}
+                </small>
               </div>
               <time datetime={new Date(job.finished_at ?? job.created_at).toISOString()}>
                 {dateLabel(job.finished_at ?? job.created_at)}
