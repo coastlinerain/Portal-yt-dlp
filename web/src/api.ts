@@ -24,6 +24,11 @@ export interface Job {
   created_at: number;
   started_at: number | null;
   finished_at: number | null;
+  collection_id: string | null;
+  collection_title: string | null;
+  collection_index: number | null;
+  collection_size: number | null;
+  track_no: number | null;
 }
 
 export interface Config {
