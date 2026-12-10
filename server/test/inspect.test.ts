@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it } from 'bun:test';
+import path from 'node:path';
 import {
   InspectError,
   coverPath,
+  inspectLink,
   normalizeInspection,
   type NormalizeOptions,
 } from '../src/inspect';
+import { makeTestConfig, removeTestEnv, type TestEnv } from './helpers';
 
 const thumbs = [
   { url: 'https://i.ytimg.com/vi/a/hq.jpg', width: 480 },
@@ -168,5 +171,74 @@ describe('normalizeInspection', () => {
       options(),
     );
     expect(none.cover).toBeNull();
+  });
+});
+
+let env: TestEnv | undefined;
+
+afterEach(() => {
+  delete process.env.FAKE_INSPECT_MODE;
+  if (env) {
+    removeTestEnv(env);
+    env = undefined;
+  }
+});
+
+function target(url: string) {
+  return { url: new URL(url), focusId: null };
+}
+
+function config(overrides: Record<string, string> = {}) {
+  env = makeTestConfig({
+    YTDLP_BIN: path.resolve('scripts/fake-ytdlp'),
+    INSPECT_TIMEOUT_SECONDS: '1',
+    ...overrides,
+  });
+  return env.config;
+}
+
+describe('inspectLink', () => {
+  it('reads a video', async () => {
+    const result = await inspectLink(
+      target('https://www.youtube.com/watch?v=demo'),
+      config(),
+    );
+    expect(result.kind).toBe('video');
+    expect(result.title).toBe('A Demo Video');
+    expect(result.entries).toHaveLength(1);
+  });
+
+  it('reads a playlist and merges repeats', async () => {
+    process.env.FAKE_INSPECT_MODE = 'playlist';
+    const result = await inspectLink(
+      target('https://www.youtube.com/playlist?list=OLAK5uy_demo'),
+      config(),
+    );
+    expect(result.title).toBe('A Demo List');
+    expect(result.count).toBe(2);
+    expect(result.sourceCount).toBe(3);
+  });
+
+  it('surfaces extractor failures', async () => {
+    process.env.FAKE_INSPECT_MODE = 'fail';
+    await expect(
+      inspectLink(target('https://www.youtube.com/watch?v=demo'), config()),
+    ).rejects.toThrow('boom');
+  });
+
+  it('kills a hung extractor', async () => {
+    process.env.FAKE_INSPECT_MODE = 'hang';
+    const started = Date.now();
+    await expect(
+      inspectLink(target('https://www.youtube.com/watch?v=demo'), config()),
+    ).rejects.toThrow('too long');
+    expect(Date.now() - started).toBeLessThan(3000);
+  });
+
+  it('refuses runaway metadata', async () => {
+    process.env.FAKE_INSPECT_MODE = 'huge';
+    await expect(
+      inspectLink(target('https://www.youtube.com/watch?v=demo'), config()),
+    ).rejects.toThrow('too much metadata');
   });
 });

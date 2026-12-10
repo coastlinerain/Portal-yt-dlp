@@ -1,4 +1,7 @@
-import { hostAllowed } from './urls';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import type { Config } from './config';
+import { hostAllowed, type InspectTarget } from './urls';
 
 export class InspectError extends Error {
   constructor(message: string) {
@@ -179,4 +182,113 @@ export function normalizeInspection(
     cover: ownCover ? coverPath(ownCover) : entries[0]?.cover ?? null,
     entries,
   };
+}
+
+const STDOUT_CAP_BYTES = 8 * 1024 * 1024;
+const STDERR_TAIL_BYTES = 4096;
+
+export async function inspectLink(
+  target: InspectTarget,
+  config: Config,
+  signal?: AbortSignal,
+): Promise<Inspection> {
+  fs.mkdirSync(config.tempDir, { recursive: true });
+
+  const args = [
+    '--ignore-config',
+    '--no-warnings',
+    '--simulate',
+    '--dump-single-json',
+    '--flat-playlist',
+    '--playlist-end',
+    String(config.maxPlaylistItems),
+    '--socket-timeout',
+    '15',
+    target.url.toString(),
+  ];
+
+  const child = spawn(config.ytdlpBin, args, {
+    cwd: config.tempDir,
+    detached: true,
+    env: { ...process.env, PYTHONUNBUFFERED: '1' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  let stdout = '';
+  let stderr = '';
+  let overflow = false;
+  let timedOut = false;
+
+  const kill = (sig: NodeJS.Signals): void => {
+    if (!child.pid) return;
+    try {
+      process.kill(-child.pid, sig);
+    } catch {
+      try {
+        child.kill(sig);
+      } catch {
+        // already gone
+      }
+    }
+  };
+
+  child.stdout?.setEncoding('utf8');
+  child.stdout?.on('data', (chunk: string) => {
+    if (overflow) return;
+    stdout += chunk;
+    if (stdout.length > STDOUT_CAP_BYTES) {
+      overflow = true;
+      kill('SIGTERM');
+    }
+  });
+
+  child.stderr?.setEncoding('utf8');
+  child.stderr?.on('data', (chunk: string) => {
+    stderr = (stderr + chunk).slice(-STDERR_TAIL_BYTES);
+  });
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    kill('SIGTERM');
+    setTimeout(() => kill('SIGKILL'), 5000).unref();
+  }, config.inspectTimeoutSeconds * 1000);
+
+  const onAbort = (): void => kill('SIGTERM');
+  signal?.addEventListener('abort', onAbort, { once: true });
+
+  let exitCode: number;
+  try {
+    exitCode = await new Promise<number>((resolve, reject) => {
+      child.once('error', (error) => {
+        reject(new InspectError(`Could not start yt-dlp: ${error.message}`));
+      });
+      child.once('close', (code) => resolve(code ?? 1));
+    });
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+
+  if (signal?.aborted) throw new InspectError('Cancelled');
+  if (timedOut) throw new InspectError('This link took too long to read.');
+  if (overflow) throw new InspectError('The link returned too much metadata.');
+  if (exitCode !== 0) {
+    throw new InspectError(
+      stderr.trim() || `yt-dlp exited with code ${exitCode}.`,
+    );
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    throw new InspectError('Could not read the link metadata.');
+  }
+
+  return normalizeInspection(parsed, {
+    sourceUrl: target.url.toString(),
+    focusId: target.focusId,
+    allowedHosts: config.allowedHosts,
+    cap: config.maxPlaylistItems,
+  });
 }

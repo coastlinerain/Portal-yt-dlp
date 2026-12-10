@@ -6,9 +6,14 @@ set -euo pipefail
 temp=""
 result=""
 format="opus"
+dump=""
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --dump-single-json)
+      dump=1
+      shift
+      ;;
     --paths)
       temp="$2"
       shift 2
@@ -29,6 +34,28 @@ while [ "$#" -gt 0 ]; do
       ;;
   esac
 done
+
+if [ -n "$dump" ]; then
+  case "${FAKE_INSPECT_MODE:-video}" in
+    video)
+      printf '%s\n' '{"_type":"video","id":"demo","title":"A Demo Video","uploader":"The Crate","duration":180,"thumbnails":[{"url":"https://i.ytimg.com/vi/demo/hq.jpg","width":480}]}'
+      ;;
+    playlist)
+      printf '%s\n' '{"_type":"playlist","title":"A Demo List","playlist_count":3,"entries":[{"id":"a","title":"One","duration":60},{"id":"b","title":"Two","duration":70},{"id":"a","title":"One again","duration":60}]}'
+      ;;
+    fail)
+      echo "fake inspector failed: boom" >&2
+      exit 1
+      ;;
+    hang)
+      sleep 60
+      ;;
+    huge)
+      head -c 9437184 /dev/zero | tr '\0' 'x'
+      ;;
+  esac
+  exit 0
+fi
 
 [ -n "$temp" ] || { echo "fake-ytdlp: no --paths" >&2; exit 1; }
 mkdir -p "$temp"
