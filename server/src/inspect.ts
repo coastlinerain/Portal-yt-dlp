@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import type { Config } from './config';
 import { hostAllowed, type InspectTarget } from './urls';
 
@@ -148,7 +149,7 @@ export function normalizeInspection(
     const upstream = thumbnailUpstream(item.raw.thumbnails);
     return {
       index: index + 1,
-      id: item.id,
+      id: item.id || item.url,
       url: item.url,
       title: text(item.raw.title) ?? text(data.title) ?? 'Untitled',
       uploader: text(item.raw.uploader) ?? text(item.raw.channel) ?? null,
@@ -186,6 +187,23 @@ export function normalizeInspection(
 
 const STDOUT_CAP_BYTES = 8 * 1024 * 1024;
 const STDERR_TAIL_BYTES = 4096;
+
+function scrubPaths(message: string, config: Config): string {
+  let scrubbed = message;
+  const known = [
+    config.tempDir,
+    config.musicDir,
+    config.uploadsDir,
+    config.appData,
+    os.homedir(),
+  ].filter(Boolean);
+
+  for (const candidate of known) {
+    scrubbed = scrubbed.split(candidate).join('[path]');
+  }
+
+  return scrubbed.replace(/(?<![\w:.])\/(?:[\w.@+-]+\/)+[\w.@+-]+/g, '[path]');
+}
 
 export async function inspectLink(
   target: InspectTarget,
@@ -260,7 +278,11 @@ export async function inspectLink(
   try {
     exitCode = await new Promise<number>((resolve, reject) => {
       child.once('error', (error) => {
-        reject(new InspectError(`Could not start yt-dlp: ${error.message}`));
+        reject(
+          new InspectError(
+            `Could not start yt-dlp: ${scrubPaths(error.message, config)}`,
+          ),
+        );
       });
       child.once('close', (code) => resolve(code ?? 1));
     });
@@ -273,8 +295,9 @@ export async function inspectLink(
   if (timedOut) throw new InspectError('This link took too long to read.');
   if (overflow) throw new InspectError('The link returned too much metadata.');
   if (exitCode !== 0) {
+    const detail = stderr.trim();
     throw new InspectError(
-      stderr.trim() || `yt-dlp exited with code ${exitCode}.`,
+      detail ? scrubPaths(detail, config) : `yt-dlp exited with code ${exitCode}.`,
     );
   }
 

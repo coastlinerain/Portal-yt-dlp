@@ -47,6 +47,10 @@ if [ -n "$dump" ]; then
       echo "fake inspector failed: boom" >&2
       exit 1
       ;;
+    failpath)
+      echo "ERROR: unable to open /home/someone/secret/yt-dlp.conf" >&2
+      exit 1
+      ;;
     hang)
       sleep 60
       ;;

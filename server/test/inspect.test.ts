@@ -242,3 +242,44 @@ describe('inspectLink', () => {
     ).rejects.toThrow('too much metadata');
   });
 });
+
+describe('id-less entries', () => {
+  it('get a unique non-empty id from their url', () => {
+    const result = normalizeInspection(
+      {
+        _type: 'playlist',
+        title: 'No ids',
+        entries: [
+          { title: 'A', webpage_url: 'https://www.youtube.com/watch?v=aa' },
+          { title: 'B', url: 'https://www.youtube.com/watch?v=bb' },
+        ],
+      },
+      options(),
+    );
+    expect(result.entries.map((entry) => entry.id)).toEqual([
+      'https://www.youtube.com/watch?v=aa',
+      'https://www.youtube.com/watch?v=bb',
+    ]);
+    expect(new Set(result.entries.map((entry) => entry.id)).size).toBe(2);
+  });
+});
+
+describe('error scrubbing', () => {
+  it('removes host paths from extractor failures', async () => {
+    process.env.FAKE_INSPECT_MODE = 'failpath';
+    const error = (await inspectLink(
+      target('https://www.youtube.com/watch?v=demo'),
+      config(),
+    ).catch((cause) => cause)) as Error;
+    expect(error.message).toContain('[path]');
+    expect(error.message).not.toContain('/home/');
+  });
+
+  it('removes the binary path when it is missing', async () => {
+    const error = (await inspectLink(
+      target('https://www.youtube.com/watch?v=demo'),
+      config({ YTDLP_BIN: '/no/such/yt-dlp' }),
+    ).catch((cause) => cause)) as Error;
+    expect(error.message).not.toContain('/no/such');
+  });
+});

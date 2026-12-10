@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { CreateJob, Inspection } from './api';
+  import type { CreateJob, InspectEntry, Inspection } from './api';
 
   let {
     inspection,
@@ -24,18 +24,21 @@
 
   let selected = $state<string | null>(null);
 
+  function keyOf(entry: InspectEntry): string {
+    return entry.id || entry.url;
+  }
+
   const selectedEntry = $derived(
-    inspection.entries.find((entry) => entry.id === selected) ?? null,
+    inspection.entries.find((entry) => keyOf(entry) === selected) ?? null,
   );
 
   onMount(() => {
     const focus = inspection.focusId;
+    const match = inspection.entries.find((entry) => keyOf(entry) === focus);
     selected =
       inspection.kind === 'video'
-        ? inspection.entries[0]?.id ?? null
-        : focus !== null && inspection.entries.some((entry) => entry.id === focus)
-          ? focus
-          : null;
+        ? (inspection.entries[0] ? keyOf(inspection.entries[0]) : null)
+        : (match ? keyOf(match) : null);
     element?.showModal();
   });
 
@@ -134,12 +137,12 @@
     {#if inspection.kind === 'playlist'}
       <fieldset class="tracks">
         <legend>Pick one track</legend>
-        {#each inspection.entries as entry (entry.id)}
-          <label class="row" class:selected={selected === entry.id}>
+        {#each inspection.entries as entry (keyOf(entry))}
+          <label class="row" class:selected={selected === keyOf(entry)}>
             <input
               type="radio"
               name="track"
-              value={entry.id}
+              value={keyOf(entry)}
               bind:group={selected}
             />
             <span class="idx">{entry.index}</span>
