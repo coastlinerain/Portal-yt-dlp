@@ -6,12 +6,12 @@ import fastifyStatic from '@fastify/static';
 import { registerAuth } from './auth';
 import type { Config } from './config';
 import { CoverError, fetchCover } from './cover';
-import { openDb, type Db, type Job } from './db';
+import { listJobsByCollection, openDb, type Db, type Job } from './db';
 import { jobEvents } from './events';
 import { InspectError, inspectLink } from './inspect';
 import { HttpError, JobService } from './jobs';
 import { resolveInspectUrl } from './urls';
-import { Worker } from './worker';
+import { Worker, type Runner } from './worker';
 
 export interface AppBundle {
   app: FastifyInstance;
@@ -22,7 +22,7 @@ export interface AppBundle {
 
 export async function buildApp(
   config: Config,
-  options: { logger?: boolean | object } = {},
+  options: { logger?: boolean | object; runner?: Runner } = {},
 ): Promise<AppBundle> {
   const app = Fastify({
     logger:
@@ -44,7 +44,7 @@ export async function buildApp(
 
   const db = openDb(config);
   const jobs = new JobService(db, config);
-  const worker = new Worker(db, config);
+  const worker = new Worker(db, config, options.runner);
   const { requireAuth } = registerAuth(app, config);
 
   app.get('/api/health', async () => ({
@@ -85,6 +85,31 @@ export async function buildApp(
       const job = worker.cancel(id);
       if (!job) throw new HttpError(404, 'That job does not exist.');
       return { job };
+    },
+  );
+
+  app.post(
+    '/api/collections/:id/cancel',
+    { preHandler: requireAuth },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const rows = listJobsByCollection(db, id);
+      if (rows.length === 0) {
+        throw new HttpError(404, 'That sleeve does not exist.');
+      }
+
+      const changed: Job[] = [];
+      for (const row of rows) {
+        if (
+          row.status === 'queued' ||
+          row.status === 'running' ||
+          row.status === 'cancelling'
+        ) {
+          const updated = worker.cancel(row.id);
+          if (updated) changed.push(updated);
+        }
+      }
+      return { jobs: changed };
     },
   );
 
