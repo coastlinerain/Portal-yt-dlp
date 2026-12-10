@@ -3,11 +3,12 @@
 A private, single-user web portal for dropping music links into the same
 library that Navidrome indexes and Soulseek shares.
 
-Paste a URL from an allowlisted music site, optionally correct the artist,
-album or title, and the portal queues an audio download with `yt-dlp`. When the
-file is ready it is tagged, moved into the music library with the media group's
-permissions, and a Navidrome scan is triggered. There is no importer and no
-manual move.
+Paste a URL from an allowlisted music site and the portal reads it first: cover,
+title, duration and, for a playlist, the track list. Nothing is queued until you
+confirm. A playlist becomes a sleeve of individual jobs, one per selected track,
+numbered in that order and cancellable as a group. When a file is ready it is
+tagged, moved into the music library with the media group's permissions, and a
+Navidrome scan is triggered. There is no importer and no manual move.
 
 The interface is a 1970s record shop: paper, rust, mustard, crates, sleeves and
 a record that spins while a job runs.
@@ -141,8 +142,8 @@ public internet.
 
 ## Not in scope
 
-Playlists, channels, video downloads, multiple users, a public URL. One link is
-one track, filed by hand.
+Channels, video downloads, multiple users, a public URL. A playlist is a sleeve
+of individual jobs, capped by `MAX_PLAYLIST_ITEMS`.
 
 ## Troubleshooting
 
