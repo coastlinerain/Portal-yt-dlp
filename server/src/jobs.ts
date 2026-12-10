@@ -31,6 +31,26 @@ const createSchema = z.object({
   format: z.enum(['opus', 'mp3']).optional(),
 });
 
+const batchSchema = z.object({
+  entries: z
+    .array(
+      z.object({
+        url: z.string(),
+        title: z.string().max(300).optional(),
+      }),
+    )
+    .min(1),
+  collection: z.object({ title: z.string().max(200).optional() }).optional(),
+  artist: z.string().max(200).optional(),
+  album: z.string().max(200).optional(),
+  format: z.enum(['opus', 'mp3']).optional(),
+});
+
+export interface CreatedBatch {
+  jobs: Job[];
+  collectionId: string;
+}
+
 function clean(value: string | undefined): string | null {
   const trimmed = value?.trim() ?? '';
   return trimmed ? trimmed : null;
@@ -80,6 +100,63 @@ export class JobService {
     createJobRecord(this.db, job);
     emitJob(job);
     return job;
+  }
+
+  createBatch(input: unknown): CreatedBatch {
+    const parsed = batchSchema.safeParse(input);
+    if (!parsed.success) {
+      throw new HttpError(400, parsed.error.issues[0]?.message ?? 'Invalid request.');
+    }
+
+    const data = parsed.data;
+    const cap = this.config.maxPlaylistItems;
+    if (data.entries.length > cap) {
+      throw new HttpError(400, `A drop holds at most ${cap} tracks.`);
+    }
+
+    const validated = data.entries.map((entry) => {
+      const target = validateUrl(entry.url, this.config.allowedHosts);
+      if (!target.ok) throw new HttpError(400, target.error);
+      return target.value;
+    });
+
+    const format: AudioFormat = data.format === 'mp3' ? 'mp3' : 'opus';
+    const collectionId = randomUUID();
+    const collectionTitle =
+      clean(data.collection?.title) ?? clean(data.album) ?? 'Crate Drop';
+    const base = Date.now();
+
+    const rows: Job[] = validated.map((target, index) => ({
+      id: randomUUID(),
+      url: target.url.toString(),
+      host: target.host,
+      artist: clean(data.artist),
+      album: clean(data.album),
+      title: clean(data.entries[index].title),
+      format,
+      status: 'queued',
+      progress: 0,
+      speed: null,
+      eta: null,
+      file_path: null,
+      error: null,
+      attempts: 0,
+      created_at: base + index,
+      started_at: null,
+      finished_at: null,
+      collection_id: collectionId,
+      collection_title: collectionTitle,
+      collection_index: index + 1,
+      collection_size: data.entries.length,
+      track_no: index + 1,
+    }));
+
+    this.db.transaction(() => {
+      for (const job of rows) createJobRecord(this.db, job);
+    })();
+
+    for (const job of rows) emitJob(job);
+    return { jobs: rows, collectionId };
   }
 
   list(): Job[] {

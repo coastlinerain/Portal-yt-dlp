@@ -64,7 +64,11 @@ export async function buildApp(
   }));
 
   app.post('/api/jobs', { preHandler: requireAuth }, async (request, reply) => {
-    const job = jobs.create(request.body);
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    if (Array.isArray(body.entries)) {
+      return reply.code(201).send(jobs.createBatch(body));
+    }
+    const job = jobs.create(body);
     return reply.code(201).send({ job });
   });
 
