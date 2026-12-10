@@ -1,5 +1,13 @@
 <script lang="ts">
-  import { api, ApiError, type Config, type Job } from './api';
+  import {
+    api,
+    ApiError,
+    type Config,
+    type CreateJob,
+    type Inspection,
+    type Job,
+  } from './api';
+  import ConfirmDialog from './ConfirmDialog.svelte';
   import CrateMark from './CrateMark.svelte';
   import JobCard from './JobCard.svelte';
   import Record from './Record.svelte';
@@ -17,13 +25,12 @@
   } = $props();
 
   let url = $state('');
-  let artist = $state('');
-  let album = $state('');
-  let title = $state('');
-  let format = $state<'opus' | 'mp3'>('opus');
   let busy = $state(false);
   let error = $state('');
   let message = $state('');
+  let inspection = $state<Inspection | null>(null);
+  let confirming = $state(false);
+  let confirmError = $state('');
 
   const running = $derived(
     jobs.find((job) => job.status === 'running' || job.status === 'cancelling'),
@@ -58,24 +65,36 @@
     message = '';
     busy = true;
     try {
-      await api.create({
-        url,
-        artist: artist.trim() || undefined,
-        album: album.trim() || undefined,
-        title: title.trim() || undefined,
-        format,
-      });
-      url = '';
-      artist = '';
-      album = '';
-      title = '';
-      message = 'In the crate. Keep an eye on the spindle.';
-      onchanged();
+      inspection = await api.inspect(url);
+      confirmError = '';
     } catch (cause) {
       error =
         cause instanceof ApiError ? cause.message : 'The crate did not answer.';
     } finally {
       busy = false;
+    }
+  }
+
+  function closeDialog(): void {
+    if (confirming) return;
+    inspection = null;
+    confirmError = '';
+  }
+
+  async function confirm(values: CreateJob): Promise<void> {
+    confirming = true;
+    confirmError = '';
+    try {
+      await api.create(values);
+      inspection = null;
+      url = '';
+      message = 'In the crate. Keep an eye on the spindle.';
+      onchanged();
+    } catch (cause) {
+      confirmError =
+        cause instanceof ApiError ? cause.message : 'The crate did not answer.';
+    } finally {
+      confirming = false;
     }
   }
 
@@ -158,32 +177,12 @@
         </label>
         <p class="hint">{siteLabels.join(' · ')} · https only</p>
 
-        <div class="request-grid">
-          <label class="field">
-            <span>Artist <small>optional</small></span>
-            <input bind:value={artist} maxlength="200" autocomplete="off" />
-          </label>
-          <label class="field">
-            <span>Album <small>optional</small></span>
-            <input bind:value={album} maxlength="200" autocomplete="off" />
-          </label>
-          <label class="field">
-            <span>Title <small>optional</small></span>
-            <input bind:value={title} maxlength="200" autocomplete="off" />
-          </label>
-          <label class="field">
-            <span>Format</span>
-            <select bind:value={format}>
-              <option value="opus">Opus</option>
-              <option value="mp3">MP3</option>
-            </select>
-          </label>
-        </div>
-
         <div class="request-foot">
-          <p class="hint">Empty fields keep the source metadata.</p>
+          <p class="hint">
+            Read the sleeve first: nothing enters the crate until you confirm.
+          </p>
           <button class="button" type="submit" disabled={busy}>
-            {busy ? 'Filing…' : 'Drop it in the crate'}
+            {busy ? 'Reading…' : 'Read the sleeve'}
           </button>
         </div>
 
@@ -195,6 +194,16 @@
         {/if}
       </form>
     </section>
+
+    {#if inspection}
+      <ConfirmDialog
+        {inspection}
+        busy={confirming}
+        error={confirmError}
+        onconfirm={confirm}
+        oncancel={closeDialog}
+      />
+    {/if}
 
     {#if running}
       <section class="now card" aria-labelledby="now-title">
@@ -342,13 +351,6 @@
     text-transform: uppercase;
   }
 
-  .request-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    margin-top: 12px;
-  }
-
   .request-foot {
     display: flex;
     align-items: center;
@@ -449,10 +451,6 @@
   }
 
   @media (max-width: 820px) {
-    .request-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
     .queue {
       grid-template-columns: 1fr;
     }
@@ -464,10 +462,6 @@
   }
 
   @media (max-width: 560px) {
-    .request-grid {
-      grid-template-columns: 1fr;
-    }
-
     .request-foot {
       align-items: flex-start;
       flex-direction: column;

@@ -32,6 +32,30 @@ export interface Config {
   publicNavidromeUrl: string;
 }
 
+export interface InspectEntry {
+  index: number;
+  id: string;
+  url: string;
+  title: string;
+  uploader: string | null;
+  duration: number | null;
+  cover: string | null;
+}
+
+export interface Inspection {
+  kind: 'video' | 'playlist';
+  url: string;
+  title: string;
+  uploader: string | null;
+  duration: number | null;
+  count: number;
+  sourceCount: number;
+  truncated: boolean;
+  focusId: string | null;
+  cover: string | null;
+  entries: InspectEntry[];
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -81,6 +105,11 @@ export const api = {
   logout: () => request<{ ok: boolean }>('/api/logout', { method: 'POST' }),
   config: () => request<Config>('/api/config'),
   jobs: () => request<{ jobs: Job[] }>('/api/jobs'),
+  inspect: (url: string) =>
+    request<Inspection>('/api/inspect', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    }),
   create: (input: CreateJob) =>
     request<{ job: Job }>('/api/jobs', {
       method: 'POST',
