@@ -96,4 +96,26 @@ describe('auth', () => {
       }),
     ).toThrow();
   });
+
+  it('does not honor the bypass on a production config', async () => {
+    env = makeTestConfig({ CRATE_DEV_AUTH_BYPASS: '1' });
+    bundle = await buildApp(
+      { ...env.config, nodeEnv: 'production' },
+      { logger: false },
+    );
+
+    const jobs = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/jobs',
+      remoteAddress: '10.0.0.5',
+    });
+    expect(jobs.statusCode).toBe(401);
+
+    const me = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/me',
+      remoteAddress: '10.0.0.5',
+    });
+    expect(me.json()).toEqual({ authenticated: false });
+  });
 });

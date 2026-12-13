@@ -82,7 +82,7 @@ export function registerAuth(app: FastifyInstance, config: Config): Auth {
   }
 
   function isAuthenticated(request: FastifyRequest): boolean {
-    if (config.devAuthBypass) return true;
+    if (config.devAuthBypass && config.nodeEnv !== 'production') return true;
     return verifySession(request.cookies[SESSION_COOKIE], config.sessionSecret);
   }
 
