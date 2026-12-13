@@ -94,8 +94,10 @@ scans. Each finished track is filed as
 MUSIC_DIR/<AlbumArtist>/<Album>/[NN - ]<Title>.<ext>
 ```
 
-`NN` is the track's position in its sleeve, zero-padded (`01 - Title.opus`).
-A single drop without an album or track number lands as `<Title>.<ext>`.
+`NN` is the track's position in its sleeve, zero-padded (`01 - Title.opus`);
+when a drop has no track number the filename is just `<Title>.<ext>`. A single
+drop with no album is still filed under the `Singles` album, so its path is
+`MUSIC_DIR/<AlbumArtist>/Singles/<Title>.<ext>`.
 
 The fallbacks keep every file inside the root:
 
