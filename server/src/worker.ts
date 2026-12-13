@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Config } from './config';
 import {
   getJob,
+  hasFiledPath,
   markInterrupted,
   nextQueued,
   updateJob,
@@ -11,8 +12,14 @@ import {
 } from './db';
 import { runYtDlp, type DownloadResult, type ProgressUpdate } from './downloader';
 import { emitJob } from './events';
-import { finalizeJob } from './library';
+import { HttpError } from './jobs';
+import {
+  finalizeJob,
+  resolveConflictFile,
+  type ConflictChoice,
+} from './library';
 import { startScan } from './navidrome';
+import { tagFile, type Tagger } from './tagger';
 
 export type Runner = (
   job: Job,
@@ -33,6 +40,7 @@ export class Worker {
     private readonly config: Config,
     runner?: Runner,
     private readonly log: Logger = console,
+    private readonly tag: Tagger = tagFile,
   ) {
     this.runner =
       runner ??
@@ -86,6 +94,7 @@ export class Worker {
     const controller = new AbortController();
     this.current = { job: running, controller };
     let lastEmit = 0;
+    let keepTemp = false;
 
     const onProgress = (progress: ProgressUpdate): void => {
       const updated = updateJob(this.db, job.id, {
@@ -102,27 +111,35 @@ export class Worker {
 
     try {
       const result = await this.runner(running, onProgress, controller.signal);
-      const relativePath = await finalizeJob(running, result, this.config);
+      const outcome = await finalizeJob(running, result, this.config, this.tag);
+
+      if (outcome.kind === 'conflict') {
+        keepTemp = true;
+        const conflict = updateJob(this.db, job.id, {
+          status: 'conflict',
+          progress: 100,
+          speed: null,
+          eta: null,
+          error: null,
+          conflict_path: outcome.relativePath,
+          conflict_replaceable: this.ownsPath(outcome.relativePath),
+        });
+        if (conflict) emitJob(conflict);
+        return;
+      }
+
       const done = updateJob(this.db, job.id, {
         status: 'done',
         progress: 100,
         speed: null,
         eta: null,
-        file_path: relativePath,
+        file_path: outcome.relativePath,
         error: null,
         finished_at: Date.now(),
       });
       if (done) emitJob(done);
 
-      try {
-        await startScan(this.config, this.log);
-      } catch (error) {
-        this.log.warn(
-          `[crate-drop] Navidrome scan failed: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-      }
+      await this.scan();
     } catch (error) {
       const latest = getJob(this.db, job.id);
       const cancelled =
@@ -142,14 +159,70 @@ export class Worker {
       if (failed) emitJob(failed);
     } finally {
       this.current = null;
-      try {
-        fs.rmSync(path.join(this.config.tempDir, job.id), {
-          recursive: true,
-          force: true,
-        });
-      } catch {
-        // best effort cleanup
+      if (!keepTemp) {
+        try {
+          fs.rmSync(path.join(this.config.tempDir, job.id), {
+            recursive: true,
+            force: true,
+          });
+        } catch {
+          // best effort cleanup
+        }
       }
+    }
+  }
+
+  private ownsPath(relativePath: string): boolean {
+    if (!hasFiledPath(this.db, relativePath)) return false;
+    try {
+      return fs.statSync(path.join(this.config.musicDir, relativePath)).isFile();
+    } catch {
+      return false;
+    }
+  }
+
+  async resolveConflict(id: string, choice: ConflictChoice): Promise<Job> {
+    const job = getJob(this.db, id);
+    if (!job) throw new HttpError(404, 'That job does not exist.');
+    if (job.status !== 'conflict') {
+      throw new HttpError(400, 'That job is not waiting on a conflict.');
+    }
+    if (choice === 'replace' && !job.conflict_replaceable) {
+      throw new HttpError(409, 'That file was not filed by Crate Drop.');
+    }
+
+    try {
+      const relativePath = await resolveConflictFile(
+        job,
+        choice,
+        this.config,
+        this.tag,
+      );
+      const done = updateJob(this.db, id, {
+        status: 'done',
+        progress: 100,
+        speed: null,
+        eta: null,
+        file_path: relativePath,
+        conflict_path: null,
+        conflict_replaceable: false,
+        note: choice === 'skip' ? 'Skipped: already filed' : null,
+        error: null,
+        finished_at: Date.now(),
+      });
+      if (done) emitJob(done);
+      if (relativePath) await this.scan();
+      return done ?? job;
+    } catch (error) {
+      const failed = updateJob(this.db, id, {
+        status: 'failed',
+        error: error instanceof Error ? error.message : String(error),
+        speed: null,
+        eta: null,
+        finished_at: Date.now(),
+      });
+      if (failed) emitJob(failed);
+      return failed ?? job;
     }
   }
 
@@ -164,6 +237,28 @@ export class Worker {
       return getJob(this.db, id);
     }
 
+    if (job.status === 'conflict') {
+      try {
+        fs.rmSync(path.join(this.config.tempDir, id), {
+          recursive: true,
+          force: true,
+        });
+      } catch {
+        // best effort cleanup
+      }
+      const cancelled = updateJob(this.db, id, {
+        status: 'cancelled',
+        error: 'Cancelled',
+        speed: null,
+        eta: null,
+        conflict_path: null,
+        conflict_replaceable: false,
+        finished_at: Date.now(),
+      });
+      if (cancelled) emitJob(cancelled);
+      return cancelled;
+    }
+
     if (job.status === 'queued') {
       const cancelled = updateJob(this.db, id, {
         status: 'cancelled',
@@ -175,5 +270,17 @@ export class Worker {
     }
 
     return job;
+  }
+
+  private async scan(): Promise<void> {
+    try {
+      await startScan(this.config, this.log);
+    } catch (error) {
+      this.log.warn(
+        `[crate-drop] Navidrome scan failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
   }
 }

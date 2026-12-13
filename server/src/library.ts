@@ -2,23 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Config } from './config';
 import type { Job } from './db';
-import type { DownloadResult, YtInfo } from './downloader';
-import { sanitizeName } from './layout';
-import { tagFile } from './tagger';
+import {
+  findDownloadedFile,
+  readDownloadInfo,
+  type DownloadResult,
+} from './downloader';
+import { layoutSegments, resolveMeta, type ResolvedMeta } from './layout';
+import { tagFile, type Tagger, type TagValues } from './tagger';
 
 export { sanitizeName } from './layout';
-
-function text(value: unknown): string | null {
-  if (typeof value === 'string' && value.trim()) return value.trim();
-  if (Array.isArray(value)) {
-    const joined = value
-      .map((item) => String(item).trim())
-      .filter(Boolean)
-      .join(', ');
-    return joined || null;
-  }
-  return null;
-}
 
 export interface Destination {
   absolute: string;
@@ -145,59 +137,119 @@ export function backupFile(
   return destination;
 }
 
-function metadataFor(job: Job, info: YtInfo, filePath: string): {
-  artist: string;
-  album: string;
-  title: string;
-} {
+function titleFallback(filePath: string): string {
   const extension = path.extname(filePath);
-  const fallbackTitle = path.basename(filePath, extension) || 'Untitled';
+  return path.basename(filePath, extension) || 'Untitled';
+}
+
+function chmodFileQuietly(target: string): void {
+  try {
+    fs.chmodSync(target, 0o660);
+  } catch {
+    // A shared volume may not allow chmod; the group still owns the file.
+  }
+}
+
+function toTagValues(meta: ResolvedMeta): TagValues {
   return {
-    artist:
-      job.artist ||
-      text(info.artist) ||
-      text(info.uploader) ||
-      text(info.channel) ||
-      'Unknown',
-    album: job.album || text(info.album) || 'Crate Drop',
-    title: job.title || text(info.title) || fallbackTitle,
+    artist: meta.artist,
+    album: meta.album,
+    albumArtist: meta.albumArtist,
+    title: meta.title,
+    track: meta.track,
+    trackTotal: meta.trackTotal,
+    year: meta.year,
   };
 }
+
+async function tagBestEffort(
+  tag: Tagger,
+  file: string,
+  meta: ResolvedMeta,
+  config: Config,
+  id: string,
+): Promise<void> {
+  try {
+    await tag(file, toTagValues(meta), config);
+  } catch (error) {
+    // The audio is still valid; a failed tag write must not lose the download.
+    console.warn(
+      `[crate-drop] tagging failed for ${id}:`,
+      error instanceof Error ? error.message : error,
+    );
+  }
+}
+
+export type FinalizeOutcome =
+  | { kind: 'filed'; relativePath: string }
+  | { kind: 'conflict'; relativePath: string };
+
+export type ConflictChoice = 'skip' | 'replace' | 'keep-both';
 
 export async function finalizeJob(
   job: Job,
   result: DownloadResult,
   config: Config,
-): Promise<string> {
-  try {
-    await tagFile(result.filePath, job, config);
-  } catch (error) {
-    // The audio is still valid; a failed override should not lose the download.
-    console.warn(
-      `[crate-drop] tag override failed for ${job.id}:`,
-      error instanceof Error ? error.message : error,
-    );
-  }
-
-  const metadata = metadataFor(job, result.info, result.filePath);
+  tag: Tagger = tagFile,
+): Promise<FinalizeOutcome> {
   const extension = path.extname(result.filePath) || '.opus';
-  const base =
-    sanitizeName(`${metadata.artist} - ${metadata.title}`) || `crate-drop-${job.id}`;
+  const meta = resolveMeta(job, result.info, titleFallback(result.filePath));
+  const destination = resolveDestination(config, layoutSegments(meta, extension));
 
-  fs.mkdirSync(config.uploadsDir, { recursive: true });
-  try {
-    fs.chmodSync(config.uploadsDir, 0o2770);
-  } catch {
-    // The directory may already exist with the right group; setup handles it.
+  if (destination.exists) {
+    return { kind: 'conflict', relativePath: destination.relative };
   }
 
-  const destination = uniquePath(config.uploadsDir, `${base}${extension}`);
-  moveFile(result.filePath, destination);
-  try {
-    fs.chmodSync(destination, 0o660);
-  } catch {
-    // A shared volume may not allow chmod; the group still owns the file.
+  await tagBestEffort(tag, result.filePath, meta, config, job.id);
+  ensureDir(config, path.dirname(destination.absolute));
+  moveFile(result.filePath, destination.absolute);
+  chmodFileQuietly(destination.absolute);
+  return { kind: 'filed', relativePath: destination.relative };
+}
+
+function conflictStamp(): string {
+  return new Date().toISOString().replace(/[:.]/g, '-');
+}
+
+export async function resolveConflictFile(
+  job: Job,
+  choice: ConflictChoice,
+  config: Config,
+  tag: Tagger = tagFile,
+): Promise<string | null> {
+  const tempDir = path.join(config.tempDir, job.id);
+
+  if (choice === 'skip') {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+    return null;
   }
+
+  const conflictPath = job.conflict_path;
+  if (!conflictPath) {
+    throw new Error('This job has no library conflict to resolve.');
+  }
+
+  const current = path.join(config.musicDir, conflictPath);
+  const destination =
+    choice === 'keep-both'
+      ? uniquePath(path.dirname(current), path.basename(current))
+      : current;
+
+  const file = findDownloadedFile(tempDir);
+  if (!file) {
+    throw new Error('The downloaded file is no longer in the temporary folder.');
+  }
+  const meta = resolveMeta(job, readDownloadInfo(tempDir), titleFallback(file));
+
+  if (choice === 'replace') {
+    backupFile(config, conflictPath, conflictStamp());
+  }
+
+  await tagBestEffort(tag, file, meta, config, job.id);
+  ensureDir(config, path.dirname(destination));
+  moveFile(file, destination);
+  chmodFileQuietly(destination);
+  fs.rmSync(tempDir, { recursive: true, force: true });
 
   return path.relative(config.musicDir, destination).split(path.sep).join('/');
 }

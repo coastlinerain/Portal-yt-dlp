@@ -102,7 +102,7 @@ export function buildArgs(
   ];
 }
 
-function readInfo(tempDir: string): YtInfo {
+export function readDownloadInfo(tempDir: string): YtInfo {
   const name = fs
     .readdirSync(tempDir)
     .find((file) => file.endsWith('.info.json'));
@@ -114,7 +114,7 @@ function readInfo(tempDir: string): YtInfo {
   }
 }
 
-function findOutput(tempDir: string): string {
+export function findDownloadedFile(tempDir: string): string {
   const media = fs
     .readdirSync(tempDir)
     .filter((file) => /\.(opus|mp3|m4a|ogg|flac|webm)$/i.test(file))
@@ -246,11 +246,11 @@ export async function runYtDlp(
     // fall back to the first media file in the temp folder
   }
 
-  if (!filePath) filePath = findOutput(tempDir);
+  if (!filePath) filePath = findDownloadedFile(tempDir);
   if (!path.isAbsolute(filePath)) filePath = path.join(tempDir, filePath);
   if (!filePath || !fs.existsSync(filePath)) {
     throw new DownloadError('yt-dlp finished but left no audio file.');
   }
 
-  return { filePath, info: readInfo(tempDir) };
+  return { filePath, info: readDownloadInfo(tempDir) };
 }

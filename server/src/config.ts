@@ -15,7 +15,6 @@ const schema = z.object({
   APP_DATA: z.string().default('./data'),
   MEDIA_ROOT: z.string().default('./.dev-media'),
   MUSIC_DIR: z.string().default('./.dev-media/Music'),
-  UPLOADS_DIR: z.string().default('./.dev-media/Music'),
   TEMP_DIR: z.string().default('./.dev-media/.crate-drop'),
   CRATE_PASSWORD: z.string().min(1).default('change-me'),
   CRATE_SESSION_SECRET: z.string().min(16).default('dev-session-secret-change-me'),
@@ -56,7 +55,6 @@ export interface Config {
   appData: string;
   mediaRoot: string;
   musicDir: string;
-  uploadsDir: string;
   tempDir: string;
   password: string;
   sessionSecret: string;
@@ -110,7 +108,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     appData: path.resolve(raw.APP_DATA),
     mediaRoot: path.resolve(raw.MEDIA_ROOT),
     musicDir: path.resolve(raw.MUSIC_DIR),
-    uploadsDir: path.resolve(raw.UPLOADS_DIR),
     tempDir: path.resolve(raw.TEMP_DIR),
     password: raw.CRATE_PASSWORD,
     sessionSecret: raw.CRATE_SESSION_SECRET,
