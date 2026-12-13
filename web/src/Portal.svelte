@@ -4,6 +4,7 @@
     ApiError,
     type Config,
     type ConfirmPayload,
+    type ConflictChoice,
     type Inspection,
     type Job,
   } from './api';
@@ -41,6 +42,7 @@
     jobs.filter(
       (job) =>
         job.status === 'queued' ||
+        job.status === 'conflict' ||
         job.status === 'failed' ||
         job.status === 'cancelled',
     ),
@@ -136,6 +138,17 @@
     } catch (cause) {
       error =
         cause instanceof ApiError ? cause.message : 'Could not spin it again.';
+    }
+  }
+
+  async function resolve(id: string, choice: ConflictChoice): Promise<void> {
+    error = '';
+    try {
+      await api.resolve(id, choice);
+      onchanged();
+    } catch (cause) {
+      error =
+        cause instanceof ApiError ? cause.message : 'Could not settle the sleeve.';
     }
   }
 
@@ -275,10 +288,16 @@
                 {block}
                 oncancel={cancel}
                 onretry={retry}
+                onresolve={resolve}
                 oncancelAll={cancelAll}
               />
             {:else}
-              <JobCard job={block.job} oncancel={cancel} onretry={retry} />
+              <JobCard
+                job={block.job}
+                oncancel={cancel}
+                onretry={retry}
+                onresolve={resolve}
+              />
             {/if}
           {/each}
         </div>
@@ -303,7 +322,7 @@
                 <strong>{job.title || 'Untitled pressing'}</strong>
                 <small>
                   {job.artist || job.host}{#if job.album} · {job.album}{/if} ·
-                  {job.file_path}
+                  {job.note ?? job.file_path}
                 </small>
               </div>
               <time datetime={new Date(job.finished_at ?? job.created_at).toISOString()}>

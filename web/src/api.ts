@@ -2,9 +2,12 @@ export type JobStatus =
   | 'queued'
   | 'running'
   | 'cancelling'
+  | 'conflict'
   | 'done'
   | 'failed'
   | 'cancelled';
+
+export type ConflictChoice = 'skip' | 'replace' | 'keep-both';
 
 export interface Job {
   id: string;
@@ -12,6 +15,7 @@ export interface Job {
   host: string;
   artist: string | null;
   album: string | null;
+  album_artist: string | null;
   title: string | null;
   format: 'opus' | 'mp3';
   status: JobStatus;
@@ -29,6 +33,9 @@ export interface Job {
   collection_index: number | null;
   collection_size: number | null;
   track_no: number | null;
+  conflict_path: string | null;
+  conflict_replaceable: boolean;
+  note: string | null;
 }
 
 export interface Config {
@@ -105,7 +112,7 @@ export interface CreateBatch {
   artist?: string;
   album?: string;
   collection: { title: string };
-  entries: { url: string; title?: string }[];
+  entries: { url: string; title?: string; uploader?: string }[];
 }
 
 export type ConfirmPayload =
@@ -143,4 +150,9 @@ export const api = {
     request<{ job: Job }>(`/api/jobs/${id}/cancel`, { method: 'POST' }),
   retry: (id: string) =>
     request<{ job: Job }>(`/api/jobs/${id}/retry`, { method: 'POST' }),
+  resolve: (id: string, choice: ConflictChoice) =>
+    request<{ job: Job }>(`/api/jobs/${id}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ choice }),
+    }),
 };

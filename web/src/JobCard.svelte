@@ -1,20 +1,23 @@
 <script lang="ts">
-  import type { Job } from './api';
+  import type { ConflictChoice, Job } from './api';
 
   let {
     job,
     oncancel,
     onretry,
+    onresolve,
   }: {
     job: Job;
     oncancel: (id: string) => void;
     onretry: (id: string) => void;
+    onresolve: (id: string, choice: ConflictChoice) => void;
   } = $props();
 
   const statuses = {
     queued: { label: 'In the crate', tone: 'queued', note: 'waiting for the needle' },
     running: { label: 'Spinning', tone: 'running', note: 'the needle is down' },
     cancelling: { label: 'Lifting', tone: 'running', note: 'lifting the needle' },
+    conflict: { label: 'Waiting on you', tone: 'conflict', note: 'a decision is needed' },
     done: { label: 'Filed', tone: 'done', note: 'filed in the library' },
     failed: { label: 'Needs a retry', tone: 'failed', note: '' },
     cancelled: { label: 'Passed', tone: 'cancelled', note: '' },
@@ -57,6 +60,43 @@
       <p class="error">{job.error ?? 'The download failed.'}</p>
     {:else if job.status === 'cancelled'}
       <p class="meta">Cancelled before it reached the shelf.</p>
+    {:else if job.status === 'conflict'}
+      <div class="conflict">
+        <p class="conflict-path">
+          Already on the shelf at <code>{job.conflict_path}</code>
+        </p>
+        <div class="conflict-actions">
+          <button
+            class="small-button"
+            type="button"
+            onclick={() => onresolve(job.id, 'skip')}
+          >
+            Skip
+          </button>
+          <button
+            class="small-button"
+            type="button"
+            onclick={() => onresolve(job.id, 'replace')}
+            disabled={!job.conflict_replaceable}
+          >
+            Replace
+          </button>
+          <button
+            class="small-button"
+            type="button"
+            onclick={() => onresolve(job.id, 'keep-both')}
+          >
+            Keep both
+          </button>
+        </div>
+        {#if !job.conflict_replaceable}
+          <p class="meta">
+            Replace is off: that file was not filed by Crate Drop.
+          </p>
+        {/if}
+      </div>
+    {:else if job.status === 'done'}
+      <p class="meta">{job.note ?? meta.note}</p>
     {:else}
       <p class="meta">{meta.note}</p>
     {/if}
@@ -107,6 +147,10 @@
 
   .job-card[data-status='failed'] .spine {
     background: var(--rust-dark);
+  }
+
+  .job-card[data-status='conflict'] .spine {
+    background: var(--blue);
   }
 
   .job-card[data-status='cancelled'] .spine {
@@ -162,6 +206,10 @@
     color: var(--rust-dark);
   }
 
+  .stamp--conflict {
+    color: var(--blue);
+  }
+
   .stamp--cancelled {
     color: var(--ink-soft);
   }
@@ -197,6 +245,34 @@
     color: var(--rust-dark);
     font-size: 13px;
     overflow-wrap: anywhere;
+  }
+
+  .conflict {
+    margin-top: 10px;
+  }
+
+  .conflict-path {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+
+  .conflict-path code {
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  .conflict-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .conflict-actions .small-button:disabled {
+    cursor: not-allowed;
   }
 
   .bar {

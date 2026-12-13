@@ -102,6 +102,7 @@
           entries: selectedEntries.map((entry) => ({
             url: entry.url,
             title: entry.title,
+            uploader: entry.uploader ?? undefined,
           })),
         },
       });

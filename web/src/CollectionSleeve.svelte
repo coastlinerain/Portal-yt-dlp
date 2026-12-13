@@ -1,16 +1,19 @@
 <script lang="ts">
   import type { CollectionBlock } from './group';
+  import type { ConflictChoice } from './api';
   import JobCard from './JobCard.svelte';
 
   let {
     block,
     oncancel,
     onretry,
+    onresolve,
     oncancelAll,
   }: {
     block: CollectionBlock;
     oncancel: (id: string) => void;
     onretry: (id: string) => void;
+    onresolve: (id: string, choice: ConflictChoice) => void;
     oncancelAll: (id: string) => void;
   } = $props();
 
@@ -49,7 +52,7 @@
 
   <div class="jobs">
     {#each block.jobs as job (job.id)}
-      <JobCard {job} {oncancel} {onretry} />
+      <JobCard {job} {oncancel} {onretry} {onresolve} />
     {/each}
   </div>
 </section>
