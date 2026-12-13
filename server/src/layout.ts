@@ -57,15 +57,15 @@ export function resolveMeta(
 
   const sleeve = Boolean(text(job.collection_id));
   const album = sleeve
-    ? (text(job.collection_title) ?? text(job.album) ?? 'Singles')
+    ? (text(job.collection_title) ?? text(job.album) ?? 'Crate Drop')
     : (text(job.album) ?? text(info.album) ?? 'Singles');
 
   const albumArtist = sleeve
     ? (text(job.album_artist) ?? 'Various Artists')
     : artist;
 
-  const track = int(job.track_no) ?? int(info.track_number);
-  const trackTotal = int(job.collection_size) ?? int(info.track_count);
+  const track = sleeve ? int(job.track_no) : int(info.track_number);
+  const trackTotal = sleeve ? int(job.collection_size) : int(info.track_count);
   const title =
     text(job.title) ?? text(info.title) ?? text(fallbackTitle) ?? 'Untitled';
 

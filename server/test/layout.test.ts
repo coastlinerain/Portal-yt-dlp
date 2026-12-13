@@ -146,4 +146,39 @@ describe('resolveMeta', () => {
       'Hells Bells.mp3',
     ]);
   });
+
+  it('ignores source track numbers for a sleeve without sleeve order', () => {
+    const meta = resolveMeta(
+      job({
+        collection_id: 'c1',
+        collection_title: 'Mix',
+        track_no: null,
+        collection_size: null,
+      }),
+      { title: 'Track', track_number: 9, track_count: 12 },
+      'fallback',
+    );
+    expect(meta.track).toBeNull();
+    expect(meta.trackTotal).toBeNull();
+    expect(layoutSegments(meta, '.opus')).toEqual([
+      'Various Artists',
+      'Mix',
+      'Track.opus',
+    ]);
+  });
+
+  it('uses the collection default album for a sleeve, never Singles', () => {
+    const meta = resolveMeta(
+      job({ collection_id: 'c1', collection_title: '   ', album: null }),
+      { title: 'Track' },
+      'fallback',
+    );
+    expect(meta.album).toBe('Crate Drop');
+    expect(meta.album).not.toBe('Singles');
+    expect(layoutSegments(meta, '.opus')).toEqual([
+      'Various Artists',
+      'Crate Drop',
+      'Track.opus',
+    ]);
+  });
 });
