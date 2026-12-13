@@ -32,19 +32,22 @@ not a downloader written from scratch.
 
 ```bash
 bun install
-cp .env.example .env
+bun run dev:local   # real yt-dlp; no .env, no password
 ```
 
-Edit `.env` with a real password, a session secret and the Navidrome admin
-credentials. For a UI-only run without network downloads:
+`dev:local` creates `.dev-media/Music` and `.dev-media/.crate-drop`, bypasses
+login for development only, and picks a Python that has `mutagen` (tries
+`~/.venvs/media/bin/python`, then `python3`). Open `http://localhost:5173`; Vite
+proxies `/api` to the server on 8090.
+
+For UI work without network downloads:
 
 ```bash
-YTDLP_BIN=./scripts/fake-ytdlp bun run dev
+bun run dev:fake    # scripts/fake-ytdlp, offline
 ```
 
-Then open `http://localhost:5173`. Vite proxies `/api` to the server on 8090.
-The fake downloader writes a tiny `.opus` file, emits progress and exercises the
-queue, the move into the library and the UI.
+You only need a `.env` for production or to talk to a real Navidrome. Development
+never needs `CRATE_PASSWORD`. The bypass is refused when `NODE_ENV=production`.
 
 Checks:
 
