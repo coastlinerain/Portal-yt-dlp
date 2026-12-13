@@ -20,15 +20,101 @@ function text(value: unknown): string | null {
   return null;
 }
 
-function uniquePath(directory: string, base: string, extension: string): string {
-  let candidate = path.join(directory, `${base}${extension}`);
-  let index = 2;
-  while (fs.existsSync(candidate)) {
-    candidate = path.join(directory, `${base} (${index})${extension}`);
-    index += 1;
-    if (index > 1000) break;
+export interface Destination {
+  absolute: string;
+  relative: string;
+  exists: boolean;
+}
+
+export function resolveExistingDir(parent: string, name: string): string | null {
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(parent, { withFileTypes: true });
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null;
+    throw error;
   }
-  return candidate;
+
+  const directories = entries.filter((entry) => entry.isDirectory());
+  const exact = directories.find((entry) => entry.name === name);
+  if (exact) return exact.name;
+
+  const matches = directories
+    .filter((entry) => entry.name.toLowerCase() === name.toLowerCase())
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return matches[0]?.name ?? null;
+}
+
+export function uniquePath(directory: string, filename: string): string {
+  const extension = path.extname(filename);
+  const base = filename.slice(0, filename.length - extension.length);
+  const taken = new Set<string>();
+  try {
+    for (const entry of fs.readdirSync(directory)) {
+      taken.add(entry.toLowerCase());
+    }
+  } catch {
+    // A missing directory has no collisions to avoid.
+  }
+
+  let candidate = `${base}${extension}`;
+  let index = 2;
+  while (taken.has(candidate.toLowerCase()) && index <= 1000) {
+    candidate = `${base} (${index})${extension}`;
+    index += 1;
+  }
+  return path.join(directory, candidate);
+}
+
+export function resolveDestination(
+  config: Config,
+  segments: string[],
+): Destination {
+  const parts = segments.slice();
+  const resolved: string[] = [];
+  let parent = config.musicDir;
+
+  for (let index = 0; index < parts.length - 1; index += 1) {
+    const onDisk = resolveExistingDir(parent, parts[index]) ?? parts[index];
+    resolved.push(onDisk);
+    parent = path.join(parent, onDisk);
+  }
+  if (parts.length > 0) resolved.push(parts[parts.length - 1]);
+
+  const absolute = path.join(config.musicDir, ...resolved);
+  return {
+    absolute,
+    relative: resolved.join('/'),
+    exists: fs.existsSync(absolute),
+  };
+}
+
+function chmodQuietly(target: string): void {
+  try {
+    fs.chmodSync(target, 0o2770);
+  } catch {
+    // A shared volume may not allow chmod; setup-nas.sh establishes the mode.
+  }
+}
+
+export function ensureDir(config: Config, dir: string): void {
+  fs.mkdirSync(dir, { recursive: true });
+
+  const relative = path.relative(config.musicDir, dir);
+  const outside =
+    relative === '..' || relative.startsWith(`..${path.sep}`);
+  if (!relative || outside || path.isAbsolute(relative)) {
+    chmodQuietly(dir);
+    return;
+  }
+
+  let current = config.musicDir;
+  chmodQuietly(current);
+  for (const part of relative.split(path.sep).filter(Boolean)) {
+    current = path.join(current, part);
+    chmodQuietly(current);
+  }
 }
 
 function moveFile(from: string, to: string): void {
@@ -40,6 +126,23 @@ function moveFile(from: string, to: string): void {
     fs.copyFileSync(from, to);
     fs.unlinkSync(from);
   }
+}
+
+export function backupFile(
+  config: Config,
+  relativePath: string,
+  stamp: string,
+): string {
+  const source = path.join(config.musicDir, relativePath);
+  const destination = path.join(
+    config.tempDir,
+    'conflicts',
+    stamp,
+    relativePath,
+  );
+  fs.mkdirSync(path.dirname(destination), { recursive: true });
+  moveFile(source, destination);
+  return destination;
 }
 
 function metadataFor(job: Job, info: YtInfo, filePath: string): {
@@ -88,7 +191,7 @@ export async function finalizeJob(
     // The directory may already exist with the right group; setup handles it.
   }
 
-  const destination = uniquePath(config.uploadsDir, base, extension);
+  const destination = uniquePath(config.uploadsDir, `${base}${extension}`);
   moveFile(result.filePath, destination);
   try {
     fs.chmodSync(destination, 0o660);
