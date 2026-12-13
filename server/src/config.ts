@@ -20,6 +20,7 @@ const schema = z.object({
   CRATE_PASSWORD: z.string().min(1).default('change-me'),
   CRATE_SESSION_SECRET: z.string().min(16).default('dev-session-secret-change-me'),
   COOKIE_SECURE: bool.default(false),
+  CRATE_DEV_AUTH_BYPASS: bool.default(false),
   NAVIDROME_URL: z.string().min(1).default('http://127.0.0.1:4533'),
   NAVIDROME_USER: z.string().default(''),
   NAVIDROME_PASSWORD: z.string().default(''),
@@ -60,6 +61,7 @@ export interface Config {
   password: string;
   sessionSecret: string;
   cookieSecure: boolean;
+  devAuthBypass: boolean;
   navidromeUrl: string;
   navidromeUser: string;
   navidromePassword: string;
@@ -79,6 +81,10 @@ export interface Config {
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const raw = schema.parse(env);
+
+  if (raw.CRATE_DEV_AUTH_BYPASS && raw.NODE_ENV === 'production') {
+    throw new Error('CRATE_DEV_AUTH_BYPASS is not allowed in production.');
+  }
 
   if (raw.NODE_ENV === 'production') {
     const weakSecrets = new Set([
@@ -109,6 +115,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     password: raw.CRATE_PASSWORD,
     sessionSecret: raw.CRATE_SESSION_SECRET,
     cookieSecure: raw.COOKIE_SECURE,
+    devAuthBypass: raw.CRATE_DEV_AUTH_BYPASS,
     navidromeUrl: raw.NAVIDROME_URL,
     navidromeUser: raw.NAVIDROME_USER,
     navidromePassword: raw.NAVIDROME_PASSWORD,

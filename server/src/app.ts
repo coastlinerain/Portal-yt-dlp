@@ -46,6 +46,11 @@ export async function buildApp(
   const jobs = new JobService(db, config);
   const worker = new Worker(db, config, options.runner);
   const { requireAuth } = registerAuth(app, config);
+  if (config.devAuthBypass) {
+    app.log.warn(
+      'DEV AUTH BYPASS ON — every request is authenticated. Never use this in production.',
+    );
+  }
 
   app.get('/api/health', async () => ({
     ok: true,

@@ -66,4 +66,34 @@ describe('auth', () => {
     });
     expect(me.json()).toEqual({ authenticated: true });
   });
+
+  it('bypasses login in development when the dev flag is on', async () => {
+    env = makeTestConfig({ CRATE_DEV_AUTH_BYPASS: '1' });
+    bundle = await buildApp(env.config, { logger: false });
+
+    const jobs = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/jobs',
+      remoteAddress: '10.0.0.4',
+    });
+    expect(jobs.statusCode).toBe(200);
+
+    const me = await bundle.app.inject({
+      method: 'GET',
+      url: '/api/me',
+      remoteAddress: '10.0.0.4',
+    });
+    expect(me.json()).toEqual({ authenticated: true });
+  });
+
+  it('refuses the dev bypass in production', () => {
+    expect(() =>
+      makeTestConfig({
+        NODE_ENV: 'production',
+        CRATE_DEV_AUTH_BYPASS: 'true',
+        CRATE_PASSWORD: 'a-long-production-password',
+        CRATE_SESSION_SECRET: 'a-long-production-session-secret-value-1234',
+      }),
+    ).toThrow();
+  });
 });
