@@ -33,6 +33,18 @@
       day: 'numeric',
     }),
   );
+
+  let resolving = $state(false);
+
+  async function resolve(choice: ConflictChoice): Promise<void> {
+    if (resolving) return;
+    resolving = true;
+    try {
+      await onresolve(job.id, choice);
+    } finally {
+      resolving = false;
+    }
+  }
 </script>
 
 <article class="job-card" data-status={job.status}>
@@ -65,26 +77,28 @@
         <p class="conflict-path">
           Already on the shelf at <code>{job.conflict_path}</code>
         </p>
-        <div class="conflict-actions">
+        <div class="conflict-actions" aria-busy={resolving}>
           <button
             class="small-button"
             type="button"
-            onclick={() => onresolve(job.id, 'skip')}
+            onclick={() => void resolve('skip')}
+            disabled={resolving}
           >
             Skip
           </button>
           <button
             class="small-button"
             type="button"
-            onclick={() => onresolve(job.id, 'replace')}
-            disabled={!job.conflict_replaceable}
+            onclick={() => void resolve('replace')}
+            disabled={resolving || !job.conflict_replaceable}
           >
             Replace
           </button>
           <button
             class="small-button"
             type="button"
-            onclick={() => onresolve(job.id, 'keep-both')}
+            onclick={() => void resolve('keep-both')}
+            disabled={resolving}
           >
             Keep both
           </button>
