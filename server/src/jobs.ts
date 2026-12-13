@@ -95,6 +95,10 @@ export class JobService {
       collection_index: null,
       collection_size: null,
       track_no: null,
+      album_artist: null,
+      conflict_path: null,
+      conflict_replaceable: false,
+      note: null,
     };
 
     createJobRecord(this.db, job);
@@ -149,6 +153,10 @@ export class JobService {
       collection_index: index + 1,
       collection_size: data.entries.length,
       track_no: index + 1,
+      album_artist: null,
+      conflict_path: null,
+      conflict_replaceable: false,
+      note: null,
     }));
 
     this.db.transaction(() => {

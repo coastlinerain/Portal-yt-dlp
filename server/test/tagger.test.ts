@@ -29,6 +29,10 @@ function job(overrides: Partial<Job> = {}): Job {
     collection_index: 3,
     collection_size: 5,
     track_no: 3,
+    album_artist: null,
+    conflict_path: null,
+    conflict_replaceable: false,
+    note: null,
     ...overrides,
   };
 }
