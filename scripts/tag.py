@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply optional music tags without destroying the embedded cover."""
+"""Apply the normalised core tags without destroying the embedded cover."""
 
 import argparse
 import sys
@@ -12,9 +12,11 @@ def main() -> int:
     parser.add_argument("--file", required=True)
     parser.add_argument("--artist")
     parser.add_argument("--album")
+    parser.add_argument("--albumartist", dest="album_artist")
     parser.add_argument("--title")
     parser.add_argument("--track", type=int)
     parser.add_argument("--track-total", type=int, dest="track_total")
+    parser.add_argument("--date", type=int)
     args = parser.parse_args()
 
     audio = mutagen.File(args.file, easy=True)
@@ -26,12 +28,16 @@ def main() -> int:
         audio["artist"] = [args.artist]
     if args.album:
         audio["album"] = [args.album]
+    if args.album_artist:
+        audio["albumartist"] = [args.album_artist]
     if args.title:
         audio["title"] = [args.title]
     if args.track is not None:
         audio["tracknumber"] = [str(args.track)]
     if args.track_total is not None:
         audio["tracktotal"] = [str(args.track_total)]
+    if args.date is not None:
+        audio["date"] = [str(args.date)]
 
     audio.save()
     return 0

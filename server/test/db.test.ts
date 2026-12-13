@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import {
   createJobRecord,
   getJob,
+  hasFiledPath,
   listJobs,
   listJobsByCollection,
   markInterrupted,
@@ -45,6 +46,10 @@ function sample(overrides: Partial<Job> = {}): Job {
     collection_index: null,
     collection_size: null,
     track_no: null,
+    album_artist: null,
+    conflict_path: null,
+    conflict_replaceable: false,
+    note: null,
     ...overrides,
   };
 }
@@ -76,6 +81,47 @@ describe('database', () => {
     expect(getJob(db, 'job-1')?.error).toBe('Interrupted by restart');
     expect(getJob(db, 'job-2')?.status).toBe('queued');
 
+    db.close();
+  });
+
+  it('stores filing and conflict fields', () => {
+    env = makeTestConfig();
+    const db = openDb(env.config);
+    createJobRecord(
+      db,
+      sample({
+        album_artist: 'Various Artists',
+        conflict_path: 'A/B/01 - Song.opus',
+        conflict_replaceable: true,
+        note: 'Skipped: already filed',
+        status: 'conflict',
+      }),
+    );
+
+    const job = getJob(db, 'job-1');
+    expect(job?.album_artist).toBe('Various Artists');
+    expect(job?.conflict_path).toBe('A/B/01 - Song.opus');
+    expect(job?.conflict_replaceable).toBe(true);
+    expect(job?.note).toBe('Skipped: already filed');
+    expect(job?.status).toBe('conflict');
+    db.close();
+  });
+
+  it('finds only filed jobs by relative path', () => {
+    env = makeTestConfig();
+    const db = openDb(env.config);
+    createJobRecord(
+      db,
+      sample({ status: 'done', file_path: 'A/B/01 - Song.opus' }),
+    );
+    createJobRecord(
+      db,
+      sample({ id: 'job-2', status: 'failed', file_path: 'A/C/02 - Other.opus' }),
+    );
+
+    expect(hasFiledPath(db, 'A/B/01 - Song.opus')).toBe(true);
+    expect(hasFiledPath(db, 'A/C/02 - Other.opus')).toBe(false);
+    expect(hasFiledPath(db, 'A/B/missing.opus')).toBe(false);
     db.close();
   });
 });
@@ -115,6 +161,10 @@ describe('batch columns', () => {
       'collection_index',
       'collection_size',
       'track_no',
+      'album_artist',
+      'conflict_path',
+      'conflict_replaceable',
+      'note',
     ]) {
       expect(columns).toContain(column);
     }

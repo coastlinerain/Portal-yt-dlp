@@ -9,7 +9,8 @@ export type JobStatus =
   | 'cancelling'
   | 'done'
   | 'failed'
-  | 'cancelled';
+  | 'cancelled'
+  | 'conflict';
 
 export type AudioFormat = 'opus' | 'mp3';
 
@@ -36,6 +37,10 @@ export interface Job {
   collection_index: number | null;
   collection_size: number | null;
   track_no: number | null;
+  album_artist: string | null;
+  conflict_path: string | null;
+  conflict_replaceable: boolean;
+  note: string | null;
 }
 
 export type Db = Database;
@@ -63,7 +68,11 @@ CREATE TABLE IF NOT EXISTS jobs (
   collection_title TEXT,
   collection_index INTEGER,
   collection_size INTEGER,
-  track_no INTEGER
+  track_no INTEGER,
+  album_artist TEXT,
+  conflict_path TEXT,
+  conflict_replaceable INTEGER,
+  note TEXT
 );
 CREATE INDEX IF NOT EXISTS jobs_status_created ON jobs(status, created_at);
 `;
@@ -74,6 +83,10 @@ const BATCH_COLUMNS: [string, string][] = [
   ['collection_index', 'INTEGER'],
   ['collection_size', 'INTEGER'],
   ['track_no', 'INTEGER'],
+  ['album_artist', 'TEXT'],
+  ['conflict_path', 'TEXT'],
+  ['conflict_replaceable', 'INTEGER'],
+  ['note', 'TEXT'],
 ];
 
 function migrate(db: Db): void {
@@ -117,6 +130,10 @@ function rowToJob(row: Record<string, unknown>): Job {
     collection_size:
       row.collection_size === null ? null : Number(row.collection_size),
     track_no: row.track_no === null ? null : Number(row.track_no),
+    album_artist: row.album_artist === null ? null : String(row.album_artist),
+    conflict_path: row.conflict_path === null ? null : String(row.conflict_path),
+    conflict_replaceable: Number(row.conflict_replaceable ?? 0) === 1,
+    note: row.note === null ? null : String(row.note),
   };
 }
 
@@ -141,8 +158,9 @@ export function createJobRecord(db: Db, job: Job): Job {
     `INSERT INTO jobs (
       id, url, host, artist, album, title, format, status, progress, speed, eta,
       file_path, error, attempts, created_at, started_at, finished_at,
-      collection_id, collection_title, collection_index, collection_size, track_no
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      collection_id, collection_title, collection_index, collection_size, track_no,
+      album_artist, conflict_path, conflict_replaceable, note
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     job.id,
     job.url,
@@ -166,6 +184,10 @@ export function createJobRecord(db: Db, job: Job): Job {
     job.collection_index,
     job.collection_size,
     job.track_no,
+    job.album_artist,
+    job.conflict_path,
+    job.conflict_replaceable ? 1 : 0,
+    job.note,
   );
   return job;
 }
@@ -214,6 +236,9 @@ type JobPatch = Partial<
     | 'attempts'
     | 'started_at'
     | 'finished_at'
+    | 'note'
+    | 'conflict_path'
+    | 'conflict_replaceable'
   >
 >;
 
@@ -222,7 +247,17 @@ export function updateJob(db: Db, id: string, patch: JobPatch): Job | undefined 
   if (entries.length === 0) return getJob(db, id);
 
   const assignments = entries.map(([key]) => `${key} = ?`).join(', ');
-  const values = entries.map(([, value]) => value);
+  const values = entries.map(([, value]) =>
+    typeof value === 'boolean' ? (value ? 1 : 0) : value,
+  );
   db.query(`UPDATE jobs SET ${assignments} WHERE id = ?`).run(...values, id);
   return getJob(db, id);
+}
+
+export function hasFiledPath(db: Db, relativePath: string): boolean {
+  return Boolean(
+    db
+      .query("SELECT 1 FROM jobs WHERE status = 'done' AND file_path = ? LIMIT 1")
+      .get(relativePath),
+  );
 }

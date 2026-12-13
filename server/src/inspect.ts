@@ -193,7 +193,6 @@ function scrubPaths(message: string, config: Config): string {
   const known = [
     config.tempDir,
     config.musicDir,
-    config.uploadsDir,
     config.appData,
     os.homedir(),
   ].filter(Boolean);

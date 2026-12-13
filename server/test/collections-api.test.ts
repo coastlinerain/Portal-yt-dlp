@@ -97,6 +97,23 @@ describe('collection cancel', () => {
     expect(response.statusCode).toBe(404);
   });
 
+  it('cancels a track waiting on a conflict', async () => {
+    await setup();
+    const { jobs: created, collectionId } = await createBatch();
+    updateJob(bundle!.db, created[0].id, {
+      status: 'conflict',
+      conflict_path: 'A Sleeve/Track 1.opus',
+    });
+
+    const response = await cancelCollection(collectionId);
+    expect(response.statusCode).toBe(200);
+
+    const after = await listJobs();
+    expect(after.find((job) => job.id === created[0].id)?.status).toBe(
+      'cancelled',
+    );
+  });
+
   it('aborts the track that is spinning', async () => {
     const runner: Runner = async (_job, _onProgress, signal) => {
       await new Promise<void>((resolve) => {

@@ -9,6 +9,7 @@ function job(overrides: Partial<Job> = {}): Job {
     host: 'youtu.be',
     artist: null,
     album: null,
+    album_artist: null,
     title: null,
     format: 'opus',
     status: 'queued',
@@ -26,6 +27,9 @@ function job(overrides: Partial<Job> = {}): Job {
     collection_index: null,
     collection_size: null,
     track_no: null,
+    conflict_path: null,
+    conflict_replaceable: false,
+    note: null,
     ...overrides,
   };
 }
@@ -134,5 +138,9 @@ describe('crateBlocks', () => {
     ]);
     expect(blocks).toHaveLength(1);
     expect((blocks[0] as CollectionBlock).percent).toBe(40);
+  });
+
+  it('keeps a single waiting on a conflict in the crate', () => {
+    expect(crateBlocks([job({ status: 'conflict' })])).toHaveLength(1);
   });
 });

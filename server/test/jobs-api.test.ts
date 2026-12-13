@@ -42,6 +42,7 @@ describe('jobs API', () => {
     expect(job.status).toBe('queued');
     expect(job.format).toBe('mp3');
     expect(job.file_path).toBeNull();
+    expect(job.album_artist).toBeNull();
 
     const listed = await bundle.app.inject({
       method: 'GET',
@@ -137,9 +138,60 @@ describe('batch jobs API', () => {
     expect(created.every((job) => job.status === 'queued')).toBe(true);
     expect(created.every((job) => job.artist === 'An Artist')).toBe(true);
     expect(created.every((job) => job.album === 'An Album')).toBe(true);
+    expect(created.every((job) => job.album_artist === 'An Artist')).toBe(true);
     for (let index = 1; index < created.length; index += 1) {
       expect(created[index].created_at).toBeGreaterThan(created[index - 1].created_at);
     }
+  });
+
+  it('stores the shared artist as the sleeve album artist', async () => {
+    await setup();
+    const entries = [
+      { ...track(1), uploader: 'One Uploader' },
+      { ...track(2), uploader: 'Another Uploader' },
+    ];
+    const body = (
+      await post(batch(entries, { artist: 'Shared Artist' }))
+    ).json();
+    const created = body.jobs as Job[];
+    expect(created.every((job) => job.album_artist === 'Shared Artist')).toBe(true);
+  });
+
+  it('stores a common entry uploader as the sleeve album artist', async () => {
+    await setup();
+    const entries = [1, 2, 3].map((index) => ({
+      ...track(index),
+      uploader: 'Common Uploader',
+    }));
+    const body = (await post(batch(entries, { artist: undefined }))).json();
+    const created = body.jobs as Job[];
+    expect(created.every((job) => job.album_artist === 'Common Uploader')).toBe(
+      true,
+    );
+  });
+
+  it('falls back to Various Artists for mixed uploaders', async () => {
+    await setup();
+    const entries = [
+      { ...track(1), uploader: 'One Uploader' },
+      { ...track(2), uploader: 'Another Uploader' },
+    ];
+    const body = (await post(batch(entries, { artist: undefined }))).json();
+    const created = body.jobs as Job[];
+    expect(created.every((job) => job.album_artist === 'Various Artists')).toBe(
+      true,
+    );
+  });
+
+  it('falls back to Various Artists when entries carry no uploader', async () => {
+    await setup();
+    const body = (
+      await post(batch([track(1), track(2)], { artist: undefined }))
+    ).json();
+    const created = body.jobs as Job[];
+    expect(created.every((job) => job.album_artist === 'Various Artists')).toBe(
+      true,
+    );
   });
 
   it('numbers a partial selection compactly', async () => {

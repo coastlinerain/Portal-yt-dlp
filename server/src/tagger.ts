@@ -1,33 +1,54 @@
 import { spawn } from 'node:child_process';
 import type { Config } from './config';
-import type { Job } from './db';
 
-export function hasOverrides(job: Job): boolean {
-  return Boolean(job.artist || job.album || job.title || job.track_no !== null);
+export interface TagValues {
+  artist: string;
+  album: string;
+  albumArtist: string;
+  title: string;
+  track: number | null;
+  trackTotal: number | null;
+  year: number | null;
 }
 
-export function taggerArgs(file: string, job: Job, config: Config): string[] {
-  const args = [config.taggerScript, '--file', file];
-  if (job.artist) args.push('--artist', job.artist);
-  if (job.album) args.push('--album', job.album);
-  if (job.title) args.push('--title', job.title);
-  if (job.track_no !== null) {
-    args.push('--track', String(job.track_no));
-    if (job.collection_size !== null) {
-      args.push('--track-total', String(job.collection_size));
-    }
+export type Tagger = (
+  file: string,
+  tags: TagValues,
+  config: Config,
+) => Promise<void>;
+
+export function taggerArgs(
+  file: string,
+  tags: TagValues,
+  config: Config,
+): string[] {
+  const args = [
+    config.taggerScript,
+    '--file',
+    file,
+    '--artist',
+    tags.artist,
+    '--album',
+    tags.album,
+    '--albumartist',
+    tags.albumArtist,
+    '--title',
+    tags.title,
+  ];
+  if (tags.track !== null) args.push('--track', String(tags.track));
+  if (tags.trackTotal !== null) {
+    args.push('--track-total', String(tags.trackTotal));
   }
+  if (tags.year !== null) args.push('--date', String(tags.year));
   return args;
 }
 
 export async function tagFile(
   file: string,
-  job: Job,
+  tags: TagValues,
   config: Config,
 ): Promise<void> {
-  if (!hasOverrides(job)) return;
-
-  const args = taggerArgs(file, job, config);
+  const args = taggerArgs(file, tags, config);
 
   await new Promise<void>((resolve, reject) => {
     const child = spawn(config.pythonBin, args, {

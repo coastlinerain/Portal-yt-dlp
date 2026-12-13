@@ -72,8 +72,7 @@ python3 -m pip install --user yt-dlp mutagen
 | `COOKIE_SECURE` | set true behind HTTPS | false |
 | `APP_DATA` | SQLite and app state | `./data` |
 | `MEDIA_ROOT` | parent of the music library | `./.dev-media` |
-| `MUSIC_DIR` | Navidrome library root | `./.dev-media/Music` |
-| `UPLOADS_DIR` | drop folder inside the library | `.../Music` |
+| `MUSIC_DIR` | Navidrome library root and filing root | `./.dev-media/Music` |
 | `TEMP_DIR` | in-progress files on the same filesystem | `.../.crate-drop` |
 | `NAVIDROME_URL` | Subsonic endpoint | `http://127.0.0.1:4533` |
 | `NAVIDROME_USER` / `NAVIDROME_PASSWORD` | admin for `startScan` | empty |
@@ -88,12 +87,54 @@ python3 -m pip install --user yt-dlp mutagen
 
 ## Where files land
 
-- **Final audio:** `/DATA/Media/Music`, the library root that slskd shares and
-  Navidrome scans.
-- **Temporary/incomplete:** `/DATA/Media/.crate-drop`, outside the library and
-  on the same filesystem, so the final move is atomic and neither service sees
-  a partial file.
-- **Queue and state:** `/DATA/AppData/crate-drop`.
+`MUSIC_DIR` is the filing root: the library that slskd shares and Navidrome
+scans. Each finished track is filed as
+
+```text
+MUSIC_DIR/<AlbumArtist>/<Album>/[NN - ]<Title>.<ext>
+```
+
+`NN` is the track's position in its sleeve, zero-padded (`01 - Title.opus`);
+when a drop has no track number the filename is just `<Title>.<ext>`. A single
+drop with no album is still filed under the `Singles` album, so its path is
+`MUSIC_DIR/<AlbumArtist>/Singles/<Title>.<ext>`.
+
+The fallbacks keep every file inside the root:
+
+- **`Singles`** — a single drop that carries no album.
+- **`Unknown Artist`** — no artist or uploader could be read from the link.
+- **`Various Artists`** — a sleeve with no album artist of its own.
+
+Deployment paths:
+
+- **Final audio:** `/DATA/Media/Music` (`MUSIC_DIR`).
+- **Temporary/incomplete:** `/DATA/Media/.crate-drop` (`TEMP_DIR`), outside the
+  library and on the same filesystem, so the final move is atomic and neither
+  service sees a partial file. Backups from resolved conflicts live in
+  `TEMP_DIR/conflicts/<timestamp>/`, mirroring the library-relative path.
+- **Queue and state:** `/DATA/AppData/crate-drop` (`APP_DATA`).
+
+## Filing and tags
+
+Before a file moves, Crate Drop writes its tags: artist, album artist, album,
+title, track number and year. A tagging failure is logged and the download is
+still filed — audio is never lost to a metadata problem.
+
+If the destination already exists the job pauses in the portal as a conflict and
+offers three choices:
+
+- **Skip** — leave the existing file alone; the job is done with a note.
+- **Replace** — move the existing file into `TEMP_DIR/conflicts/<timestamp>/`
+  first, then file the new download in its place. Replace is offered only when
+  the existing file is Crate Drop's own, i.e. a finished job points at that exact
+  path; anything else is read-only.
+- **Keep both** — file the new download beside the original as
+  `<Title> (2).<ext>`.
+
+Existing files that Crate Drop did not file — flat files dropped in by hand or
+files synced by Soulseek — are untouched: they are never retagged, moved or
+deleted. Crate Drop only writes new files of its own, plus the replacement you
+explicitly choose from the conflict card.
 
 ## Deployment on the NAS
 

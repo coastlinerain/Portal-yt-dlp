@@ -25,7 +25,6 @@ export CRATE_DEV_AUTH_BYPASS=1
 export APP_DATA=./data
 export MEDIA_ROOT=./.dev-media
 export MUSIC_DIR=./.dev-media/Music
-export UPLOADS_DIR=./.dev-media/Music
 export TEMP_DIR=./.dev-media/.crate-drop
 
 if [ -x "$HOME/.venvs/media/bin/python" ] &&
