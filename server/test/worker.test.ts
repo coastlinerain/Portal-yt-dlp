@@ -156,6 +156,41 @@ describe('worker', () => {
     await expect(worker.resolveConflict(job.id, 'replace')).rejects.toMatchObject({ statusCode: 409 });
   });
 
+  it('refuses replace when the owned file disappears before resolution', async () => {
+    setup(organizingRunner);
+    const dir = path.join(env.config.musicDir, 'An Artist', 'An Album');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'A Song.opus'), 'old');
+
+    const owned = enqueue('A Song');
+    updateJob(db, owned.id, { status: 'done', file_path: 'An Artist/An Album/A Song.opus' });
+    const replacing = enqueue('A Song');
+    await worker.tick();
+    expect(getJob(db, replacing.id)?.conflict_replaceable).toBe(true);
+
+    fs.rmSync(path.join(dir, 'A Song.opus'));
+    await expect(
+      worker.resolveConflict(replacing.id, 'replace'),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(getJob(db, replacing.id)?.status).toBe('conflict');
+  });
+
+  it('fails resolution and removes temp when the download is gone', async () => {
+    setup(organizingRunner);
+    fs.mkdirSync(path.join(env.config.musicDir, 'An Artist', 'An Album'), { recursive: true });
+    fs.writeFileSync(path.join(env.config.musicDir, 'An Artist/An Album/A Song.opus'), 'old');
+    const job = enqueue('A Song');
+    await worker.tick();
+    expect(getJob(db, job.id)?.status).toBe('conflict');
+
+    fs.rmSync(path.join(env.config.tempDir, job.id), { recursive: true, force: true });
+    await expect(
+      worker.resolveConflict(job.id, 'keep-both'),
+    ).rejects.toMatchObject({ statusCode: 500 });
+    expect(getJob(db, job.id)?.status).toBe('failed');
+    expect(fs.existsSync(path.join(env.config.tempDir, job.id))).toBe(false);
+  });
+
   it('survives a restart and cancels cleanly', async () => {
     setup(organizingRunner);
     fs.mkdirSync(path.join(env.config.musicDir, 'An Artist', 'An Album'), { recursive: true });

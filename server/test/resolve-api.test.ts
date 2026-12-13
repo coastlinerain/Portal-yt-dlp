@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { buildApp, type AppBundle } from '../src/app';
-import { createJobRecord, type Job } from '../src/db';
+import { createJobRecord, getJob, type Job } from '../src/db';
 import { jobEvents } from '../src/events';
 import { makeTestConfig, removeTestEnv, type TestEnv } from './helpers';
 import { login } from './http';
@@ -127,5 +127,19 @@ describe('resolve API', () => {
       remoteAddress: '10.0.3.1',
     });
     expect(response.statusCode).toBe(409);
+  });
+
+  it('returns 500 and marks the job failed when resolution cannot run', async () => {
+    await setup();
+    conflictJob({ id: 'conflict-3' });
+    const response = await bundle.app.inject({
+      method: 'POST',
+      url: '/api/jobs/conflict-3/resolve',
+      headers: { cookie },
+      payload: { choice: 'keep-both' },
+      remoteAddress: '10.0.3.1',
+    });
+    expect(response.statusCode).toBe(500);
+    expect(getJob(bundle.db, 'conflict-3')?.status).toBe('failed');
   });
 });

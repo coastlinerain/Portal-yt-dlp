@@ -187,8 +187,14 @@ export class Worker {
     if (job.status !== 'conflict') {
       throw new HttpError(400, 'That job is not waiting on a conflict.');
     }
-    if (choice === 'replace' && !job.conflict_replaceable) {
-      throw new HttpError(409, 'That file was not filed by Crate Drop.');
+    if (choice === 'replace') {
+      if (
+        !job.conflict_replaceable ||
+        !job.conflict_path ||
+        !this.ownsPath(job.conflict_path)
+      ) {
+        throw new HttpError(409, 'That file was not filed by Crate Drop.');
+      }
     }
 
     try {
@@ -222,7 +228,15 @@ export class Worker {
         finished_at: Date.now(),
       });
       if (failed) emitJob(failed);
-      return failed ?? job;
+      try {
+        fs.rmSync(path.join(this.config.tempDir, id), {
+          recursive: true,
+          force: true,
+        });
+      } catch {
+        // best effort cleanup
+      }
+      throw new HttpError(500, 'Could not settle the conflict.');
     }
   }
 

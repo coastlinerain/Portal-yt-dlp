@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Config } from './config';
@@ -46,7 +47,9 @@ export function uniquePath(directory: string, filename: string): string {
     for (const entry of fs.readdirSync(directory)) {
       taken.add(entry.toLowerCase());
     }
-  } catch {
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
     // A missing directory has no collisions to avoid.
   }
 
@@ -55,6 +58,11 @@ export function uniquePath(directory: string, filename: string): string {
   while (taken.has(candidate.toLowerCase()) && index <= 1000) {
     candidate = `${base} (${index})${extension}`;
     index += 1;
+  }
+  if (taken.has(candidate.toLowerCase())) {
+    do {
+      candidate = `${base} (${randomUUID()})${extension}`;
+    } while (taken.has(candidate.toLowerCase()));
   }
   return path.join(directory, candidate);
 }
@@ -208,7 +216,8 @@ export async function finalizeJob(
 }
 
 function conflictStamp(): string {
-  return new Date().toISOString().replace(/[:.]/g, '-');
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  return `${stamp}-${randomUUID()}`;
 }
 
 export async function resolveConflictFile(
@@ -241,13 +250,28 @@ export async function resolveConflictFile(
   }
   const meta = resolveMeta(job, readDownloadInfo(tempDir), titleFallback(file));
 
-  if (choice === 'replace') {
-    backupFile(config, conflictPath, conflictStamp());
-  }
+  const backup =
+    choice === 'replace'
+      ? backupFile(config, conflictPath, conflictStamp())
+      : null;
 
   await tagBestEffort(tag, file, meta, config, job.id);
-  ensureDir(config, path.dirname(destination));
-  moveFile(file, destination);
+  try {
+    ensureDir(config, path.dirname(destination));
+    moveFile(file, destination);
+  } catch (error) {
+    if (backup) {
+      try {
+        moveFile(backup, current);
+      } catch (restoreError) {
+        console.warn(
+          `[crate-drop] could not restore ${current}:`,
+          restoreError instanceof Error ? restoreError.message : restoreError,
+        );
+      }
+    }
+    throw error;
+  }
   chmodFileQuietly(destination);
   fs.rmSync(tempDir, { recursive: true, force: true });
 

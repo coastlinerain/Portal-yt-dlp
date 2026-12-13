@@ -109,7 +109,8 @@ export async function buildApp(
         if (
           row.status === 'queued' ||
           row.status === 'running' ||
-          row.status === 'cancelling'
+          row.status === 'cancelling' ||
+          row.status === 'conflict'
         ) {
           const updated = worker.cancel(row.id);
           if (updated) changed.push(updated);

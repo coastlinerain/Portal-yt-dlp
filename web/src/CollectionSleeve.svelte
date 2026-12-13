@@ -22,7 +22,8 @@
       (job) =>
         job.status === 'queued' ||
         job.status === 'running' ||
-        job.status === 'cancelling',
+        job.status === 'cancelling' ||
+        job.status === 'conflict',
     ).length,
   );
 </script>

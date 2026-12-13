@@ -102,6 +102,14 @@
           >
             Keep both
           </button>
+          <button
+            class="small-button"
+            type="button"
+            onclick={() => oncancel(job.id)}
+            disabled={resolving}
+          >
+            Lift it
+          </button>
         </div>
         {#if !job.conflict_replaceable}
           <p class="meta">

@@ -78,6 +78,34 @@ describe('destination helpers', () => {
     expect(path.basename(uniquePath(dir, 'Song.opus'))).toBe('Song (2).opus');
   });
 
+  it('returns a free name when the suffix search reaches the cap', () => {
+    env = makeTestConfig();
+    const dir = path.join(env.config.musicDir, 'A');
+    fs.mkdirSync(dir, { recursive: true });
+    const names = [
+      'Song.opus',
+      ...Array.from({ length: 999 }, (_, index) => `Song (${index + 2}).opus`),
+    ];
+    for (const name of names) fs.writeFileSync(path.join(dir, name), 'x');
+
+    const result = path.basename(uniquePath(dir, 'Song.opus'));
+    expect(names).not.toContain(result);
+    expect(fs.existsSync(path.join(dir, result))).toBe(false);
+  });
+
+  it('rethrows directory read errors instead of assuming no collisions', () => {
+    if (process.getuid?.() === 0) return;
+    env = makeTestConfig();
+    const dir = path.join(env.config.musicDir, 'locked');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.chmodSync(dir, 0o000);
+    try {
+      expect(() => uniquePath(dir, 'Song.opus')).toThrow();
+    } finally {
+      fs.chmodSync(dir, 0o700);
+    }
+  });
+
   it('creates setgid directories and backs a file up', () => {
     env = makeTestConfig();
     const dir = path.join(env.config.musicDir, 'A', 'B');
@@ -155,5 +183,66 @@ describe('finalize and conflicts', () => {
     expect(fs.readFileSync(path.join(env.config.musicDir, 'The Band/LP/Song.opus'), 'utf8')).toBe('new');
     const backups = fs.readdirSync(path.join(env.config.tempDir, 'conflicts'));
     expect(backups).toHaveLength(1);
+  });
+
+  it('restores the backed-up file when the replacement move fails', async () => {
+    env = makeTestConfig();
+    const { fixture } = prepare({
+      status: 'conflict',
+      conflict_path: 'The Band/LP/Song.opus',
+    });
+    fs.mkdirSync(path.join(env.config.musicDir, 'The Band', 'LP'), {
+      recursive: true,
+    });
+    fs.writeFileSync(
+      path.join(env.config.musicDir, 'The Band/LP/Song.opus'),
+      'old',
+    );
+
+    const vanishingTag: Tagger = async (file) => {
+      // Simulate the temp audio disappearing before the final move.
+      fs.rmSync(file);
+    };
+    await expect(
+      resolveConflictFile(fixture, 'replace', env.config, vanishingTag),
+    ).rejects.toThrow();
+    expect(
+      fs.readFileSync(
+        path.join(env.config.musicDir, 'The Band/LP/Song.opus'),
+        'utf8',
+      ),
+    ).toBe('old');
+  });
+
+  it('tags a resolved conflict from the re-read info.json', async () => {
+    env = makeTestConfig();
+    tagged.length = 0;
+    const { fixture } = prepare({
+      status: 'conflict',
+      conflict_path: 'The Band/LP/Song.opus',
+    });
+    fs.writeFileSync(
+      path.join(env.config.tempDir, fixture.id, 'audio.info.json'),
+      JSON.stringify({
+        title: 'Re-read Song',
+        artist: 'Re-read Artist',
+        album: 'Re-read Album',
+      }),
+    );
+    fs.mkdirSync(path.join(env.config.musicDir, 'The Band', 'LP'), {
+      recursive: true,
+    });
+    fs.writeFileSync(
+      path.join(env.config.musicDir, 'The Band/LP/Song.opus'),
+      'old',
+    );
+
+    await resolveConflictFile(fixture, 'keep-both', env.config, tag);
+    expect(tagged[0]?.tags).toMatchObject({
+      artist: 'Re-read Artist',
+      album: 'Re-read Album',
+      albumArtist: 'Re-read Artist',
+      title: 'Re-read Song',
+    });
   });
 });
