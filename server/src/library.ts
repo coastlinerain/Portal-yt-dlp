@@ -3,7 +3,10 @@ import path from 'node:path';
 import type { Config } from './config';
 import type { Job } from './db';
 import type { DownloadResult, YtInfo } from './downloader';
+import { sanitizeName } from './layout';
 import { tagFile } from './tagger';
+
+export { sanitizeName } from './layout';
 
 function text(value: unknown): string | null {
   if (typeof value === 'string' && value.trim()) return value.trim();
@@ -15,15 +18,6 @@ function text(value: unknown): string | null {
     return joined || null;
   }
   return null;
-}
-
-export function sanitizeName(input: string): string {
-  return input
-    .replace(/[/\\:*?"<>|\u0000-\u001f]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .replace(/^[.\s]+|[.\s]+$/g, '')
-    .slice(0, 140)
-    .trim();
 }
 
 function uniquePath(directory: string, base: string, extension: string): string {
