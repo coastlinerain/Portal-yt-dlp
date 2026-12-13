@@ -3,6 +3,7 @@ import path from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
+import { z } from 'zod';
 import { registerAuth } from './auth';
 import type { Config } from './config';
 import { CoverError, fetchCover } from './cover';
@@ -124,6 +125,23 @@ export async function buildApp(
     async (request) => {
       const { id } = request.params as { id: string };
       return { job: jobs.retry(id) };
+    },
+  );
+
+  const resolveSchema = z.object({
+    choice: z.enum(['skip', 'replace', 'keep-both']),
+  });
+
+  app.post(
+    '/api/jobs/:id/resolve',
+    { preHandler: requireAuth },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const parsed = resolveSchema.safeParse(request.body);
+      if (!parsed.success) {
+        throw new HttpError(400, 'Choose skip, replace or keep both.');
+      }
+      return { job: await worker.resolveConflict(id, parsed.data.choice) };
     },
   );
 

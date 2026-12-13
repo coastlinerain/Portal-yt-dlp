@@ -37,6 +37,7 @@ const batchSchema = z.object({
       z.object({
         url: z.string(),
         title: z.string().max(300).optional(),
+        uploader: z.string().max(200).optional(),
       }),
     )
     .min(1),
@@ -128,6 +129,14 @@ export class JobService {
     const collectionId = randomUUID();
     const collectionTitle =
       clean(data.collection?.title) ?? clean(data.album) ?? 'Crate Drop';
+    const uploaders = data.entries.map((entry) => clean(entry.uploader));
+    const commonUploader = uploaders.every(
+      (uploader) => uploader !== null && uploader === uploaders[0],
+    )
+      ? uploaders[0]
+      : null;
+    const albumArtist =
+      clean(data.artist) ?? commonUploader ?? 'Various Artists';
     const base = Date.now();
 
     const rows: Job[] = validated.map((target, index) => ({
@@ -153,7 +162,7 @@ export class JobService {
       collection_index: index + 1,
       collection_size: data.entries.length,
       track_no: index + 1,
-      album_artist: null,
+      album_artist: albumArtist,
       conflict_path: null,
       conflict_replaceable: false,
       note: null,
